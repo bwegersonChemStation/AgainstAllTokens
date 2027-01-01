@@ -11,8 +11,15 @@ Inspect the entire repo and actively try to break these areas:
 ### 2. Aspire Orchestration & Proxy Wiring
 - Check `AgainstAllTokens.AppHost/Program.cs` and `against-all-tokens-ui/proxy.conf.cjs`:
   - Does `/api/**` reliably proxy to `API_HTTP` in both CLI (`dotnet run`) and Visual Studio launch profiles?
-  - Are there any hardcoded ports, HTTPS/HTTP mismatch issues, or CORS fallbacks masking a broken proxy?
-  - Does `LlamaServer:BaseUrl` propagate properly if overridden via environment variable or user secrets? Is there a trailing-slash bug when concatenating `{BaseUrl}/v1/chat/completions`?
+  - Are there any hardcoded ports (the API's documented fallback to 8080 is intentional), HTTPS/HTTP mismatch issues, or CORS fallbacks masking a broken proxy?
+  - Does `LlamaServer:BaseUrl` propagate properly if set as an environment variable? Is an address on another computer rejected by both the AppHost and the API? Is there a trailing-slash bug when concatenating `{BaseUrl}/v1/chat/completions`?
+
+- Check `AgainstAllTokens.AppHost/LlamaServer.cs` and `LlamaServerResource.cs` against `Prompts/05-aspire-model-selection.md`:
+  - Can a prompt reach a server Aspire did not start when `LlamaServer:BaseUrl` is not set?
+  - Can a launch mix two choices, or inherit `LLAMA_ARG_*` or OpenVINO settings from the terminal?
+  - Can a submitted model name reach a file outside the models folder?
+  - Does the picker still work after a missing model, a missing executable, or a crash while loading?
+  - Is the llama-server process always stopped with the AppHost?
 
 ### 3. Backend API (`AgainstAllTokens.Api`) — Try to Break It
 - **Input validation bypasses:** What happens with empty/whitespace-only `prompt`, negative or `NaN` `temperature`, `maxTokens = 0` or `99999`, `topLogprobs = 0` or `50`, or malformed JSON?
@@ -32,9 +39,9 @@ Inspect the entire repo and actively try to break these areas:
 ### 5. `scripts/start-llama-server.ps1` & Dual-Machine Portability
 - Does the script fail cleanly if `llama-server.exe` is missing from `PATH` or `-ModelPath` contains spaces?
 - Is it bound strictly to `127.0.0.1` (not `0.0.0.0`)?
-- Will it run cleanly on both Windows machines (RTX 4080 16 GB VRAM and RTX 5080 + NPU) with no hardcoded paths?
+- Is anything specific to one computer, such as a hardcoded path or device name? Judge portability separately from testing: only the laptop (RTX 5080 + NPU) has been tested.
 
 ### Output Format
 1. **Build/Test Verification:** Run `dotnet test`, `dotnet build AgainstAllTokens.AppHost`, and `npm run build` (in `against-all-tokens-ui/`) and report exact pass/fail results.
 2. **Findings Table:** Severity | Area | File:Line | Issue | Concrete Fix.
-3. **Top 3 Things to Fix Before Pushing Publicly.**
+3. **Top 3 Things to Fix Before Pushing Publicly.**

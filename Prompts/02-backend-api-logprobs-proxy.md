@@ -15,6 +15,9 @@ Tests: `AgainstAllTokens.Api.Tests\GenerationTests.cs`.
 ### Configuration and health
 
 - Read `LlamaServer:BaseUrl`, defaulting to `http://127.0.0.1:8080`.
+- Accept only addresses on this computer, without a user name or password, so that a
+  mistyped address cannot send prompts elsewhere. Do not repeat a password in the error.
+- Do not follow redirects from the server.
 - `GET /api/health` reports the API as healthy and probes `GET {BaseUrl}/health`.
   It returns HTTP 200 when the upstream responds successfully, or HTTP 503 with
   `llamaServer: unavailable` when the upstream fails or the probe times out.
@@ -110,6 +113,6 @@ dotnet test
   alternative tokens.
 - [DONE] Added actionable configured-URL details for upstream failures and
   covered upstream error handling with ProblemDetails tests.
-- [DONE] `dotnet test` passed: 42 passed, 0 failed.
+- [DONE] API tests passed: 46 passed, 0 failed.
 - [DONE] Confirmed the API remains localhost-focused without authentication,
   cloud API keys, emails, or hard-coded credentials.

@@ -1,5 +1,9 @@
 # 04 — Dual-GPU llama-server Setup
 
+This is the route for starting llama-server yourself. It needs `LlamaServer:BaseUrl`, even
+on the default port. By default Aspire starts the server; see
+`05-aspire-model-selection.md`.
+
 ## Verified implementation
 
 - Launcher: `scripts\start-llama-server.ps1`.
@@ -12,7 +16,7 @@
   context size to llama-server, and reports nonzero server exit codes.
   The context option and value are separate arguments (`-c 8192`), as required
   by llama.cpp's argument parser.
-- `README.md` documents both Windows hardware profiles, CUDA prerequisites,
+- `README.md` documents both Windows hardware profiles, llama-server installation,
   frontend installation, AppHost startup, health verification, and the
   `LlamaServer__BaseUrl` override.
 - `.gitignore` excludes `*.gguf` models.
@@ -24,8 +28,8 @@
   exit handling.
 - `dotnet run --project .\AgainstAllTokens.AppHost --no-build` reached the
   Aspire dashboard; the check was stopped afterward.
-- Actual CUDA inference, frontend health, and model compatibility were not
-  tested: no llama-server executable or model was available for this check.
+- Later runs on the laptop used the Vulkan and OpenVINO builds, not CUDA. The RTX 4080
+  workstation has not been tested.
   Confirm `logprobs` and `top_logprobs` support on the chosen server and model.
 
 ## Status
@@ -36,4 +40,4 @@
 - [DONE] Verified launcher argument forwarding and error handling with a fake
   executable.
 - [DONE] Checked AppHost startup through the Aspire dashboard; real GPU and
-  end-to-end health verification remain for the target machines.
+  end-to-end verification remain for the RTX 4080 workstation.

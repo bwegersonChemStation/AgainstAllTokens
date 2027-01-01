@@ -4,8 +4,8 @@
 
 Keep the application a hardware-agnostic, localhost learning tool. Use .NET
 Aspire to orchestrate an ASP.NET Core Minimal API and the Angular development
-server. The API proxies generation requests to a separately running local
-`llama.cpp` server; the browser calls the API through the Angular same-origin
+server, and by default a local `llama.cpp` server. The API proxies generation
+requests to that server; the browser calls the API through the Angular same-origin
 development proxy.
 
 ## Verified repository layout
@@ -20,6 +20,8 @@ Paths below are relative to the repository root:
 - Shared Aspire service defaults: `AgainstAllTokens.ServiceDefaults\AgainstAllTokens.ServiceDefaults.csproj`
   and `AgainstAllTokens.ServiceDefaults\Extensions.cs`.
 - API tests: `AgainstAllTokens.Api.Tests\AgainstAllTokens.Api.Tests.csproj`.
+- AppHost tests: `AgainstAllTokens.AppHost.Tests\`, with a stand-in server in
+  `AgainstAllTokens.FakeLlamaServer\`.
 - Angular frontend: `against-all-tokens-ui\`, identified by
   `against-all-tokens-ui\angular.json` and `against-all-tokens-ui\package.json`.
 - Angular development proxy: `against-all-tokens-ui\proxy.conf.cjs`.
@@ -35,10 +37,11 @@ The Angular frontend is an Aspire resource, not a project in the .NET solution.
   `API_HTTP`. The Angular proxy forwards `/api/**` to that endpoint. The browser
   therefore calls `/api/...` on the frontend origin; no browser CORS setup is
   required.
-- The AppHost reads `LlamaServer:BaseUrl` from Aspire/.NET configuration,
-  defaults it to `http://127.0.0.1:8080`, and forwards it to the API as
-  `LlamaServer__BaseUrl`. The API reads the same setting and has the same
-  loopback fallback. Override it per machine through normal .NET
+- The AppHost adds `llama-server` as a resource, as described in
+  `05-aspire-model-selection.md`, and gives its address to the API as
+  `LlamaServer__BaseUrl`. If `LlamaServer:BaseUrl` is set, the AppHost forwards
+  that address and does not add `llama-server`. Run on its own, the API falls
+  back to `http://127.0.0.1:8080`. Override it per machine through normal .NET
   configuration; do not hard-code GPU, machine, or model-specific settings.
 - There is no API `appsettings.json` currently. It is not needed for this
   configuration path: the AppHost supplies the default and override to the API
@@ -53,8 +56,8 @@ The Angular frontend is an Aspire resource, not a project in the .NET solution.
   API and Angular frontend.
 - Frontend `/api/*` requests are forwarded by its dev proxy to the Aspire API
   endpoint on the frontend's origin.
-- `LlamaServer:BaseUrl` reaches the API through Aspire configuration, defaults
-  to `http://127.0.0.1:8080`, and can be overridden without machine-specific
+- The address of the server Aspire starts reaches the API. `LlamaServer:BaseUrl`
+  replaces it and can be set without machine-specific
   source changes.
 - The AppHost builds, and source/documentation contain no personal or corporate
   account identifiers, emails, affiliations, or hard-coded credentials.
@@ -64,9 +67,8 @@ The Angular frontend is an Aspire resource, not a project in the .NET solution.
 - [DONE] Verified solution and project paths, including the Angular folder.
 - [DONE] Verified AppHost API/frontend resources and same-origin `/api/**`
   proxy wiring.
-- [DONE] Verified Aspire propagation and loopback default for
-  `LlamaServer:BaseUrl`; no `appsettings.json` is required.
+- [DONE] Verified Aspire propagation of `LlamaServer:BaseUrl`; no `appsettings.json` is required.
 - [DONE] Targeted source/documentation scan found no emails or hard-coded
   credential assignments.
 - [DONE] `dotnet build .\AgainstAllTokens.AppHost\AgainstAllTokens.AppHost.csproj --no-restore`
-  succeeded with 0 warnings and 0 errors.
+  succeeded with 0 warnings and 0 errors.

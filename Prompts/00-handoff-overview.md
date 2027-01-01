@@ -7,12 +7,14 @@ A localhost learning tool built with **.NET Aspire**, an **ASP.NET Core Minimal 
 - **Scaffolding:** Complete (`.AppHost`, `.ServiceDefaults`, `.Api`, Angular UI).
 - **Verified Working:** The AppHost starts the API and the Angular UI, and the UI
   reaches the API through its development proxy. API and UI tests pass.
-- **Not Yet Verified:** A real llama-server, model, and GPU on either machine.
+- **Verified on the Laptop:** Real models on the RTX 5080 and the NPU, including
+  switching between them from the Aspire dashboard.
+- **Not Yet Verified:** The workstation with the RTX 4080.
 
 ## Machine Profiles
 - **Workstation:** Windows, NVIDIA RTX 4080 (16 GB VRAM), no NPU.
 - **Laptop:** Windows, NVIDIA RTX 5080 + NPU.
-- **Shared Config:** `LlamaServer:BaseUrl` defaults to `http://127.0.0.1:8080`. Launch `llama-server.exe` via `scripts/start-llama-server.ps1`.
+- **Shared Config:** Aspire starts `llama-server.exe` on a port it picks. Settings are in prompt 05. To start the server yourself, use `scripts/start-llama-server.ps1` and set `LlamaServer:BaseUrl`.
 
 ## Rules for Agents
 - Keep all code hardware-agnostic and localhost-only (no auth, no cloud API keys).
@@ -24,3 +26,4 @@ A localhost learning tool built with **.NET Aspire**, an **ASP.NET Core Minimal 
 2. `02-backend-api-logprobs-proxy.md` — Minimal API proxy & `logprobs` normalization
 3. `03-angular-token-visualizer-ui.md` — Angular controls, color-coding & inspector
 4. `04-dual-gpu-llama-server-setup.md` — `llama.cpp` launch script & `README.md`
+5. `05-aspire-model-selection.md` — Starting `llama-server` and choosing models in Aspire

@@ -1,5 +1,8 @@
 # AgainstAllTokens v1 implementation plan
 
+This is the record of v1. Aspire now also starts llama-server; see
+[05-aspire-model-selection.md](05-aspire-model-selection.md).
+
 Build a localhost learning tool for inspecting per-token log probabilities from
 a separately running `llama.cpp` `llama-server`.
 
