@@ -8,6 +8,20 @@ server, and by default a local `llama.cpp` server. The API proxies generation
 requests to that server; the browser calls the API through the Angular same-origin
 development proxy.
 
+## Platform and versions
+
+- .NET 10: every project targets `net10.0`. Use the .NET 10 SDK, or a later one that can
+  target it, with the .NET 10 runtime.
+- Aspire 17.0.2: `Aspire.Hosting.AppHost`, `Aspire.Hosting.DotNet`, and
+  `Aspire.Hosting.JavaScript` in the AppHost, and `Aspire.Hosting.Testing` in its tests.
+  The Aspire CLI and its local development certificate are also needed.
+- xUnit 2.9 for the .NET tests.
+- Angular 22 for the frontend; see `03-angular-token-visualizer-ui.md`.
+- Packages come from nuget.org only, as set in `NuGet.Config`.
+
+These are the versions the app was built with. The project files and
+`package-lock.json` are the source of truth for exact package versions.
+
 ## Verified repository layout
 
 Paths below are relative to the repository root:
@@ -26,13 +40,17 @@ Paths below are relative to the repository root:
   `against-all-tokens-ui\angular.json` and `against-all-tokens-ui\package.json`.
 - Angular development proxy: `against-all-tokens-ui\proxy.conf.cjs`.
 
+- Launch scripts: `scripts\start-app.ps1` for the whole app and
+  `scripts\start-llama-server.ps1` for a separate server.
+
 The Angular frontend is an Aspire resource, not a project in the .NET solution.
 
 ## Orchestration and configuration
 
 - `AgainstAllTokens.AppHost\Program.cs` registers the API project at
   `../AgainstAllTokens.Api/AgainstAllTokens.Api.csproj` and the Angular app at
-  `../against-all-tokens-ui`.
+  `../against-all-tokens-ui`. The frontend waits for the API, but neither waits for
+  `llama-server`.
 - Aspire supplies the API's HTTP endpoint to the Angular dev server as
   `API_HTTP`. The Angular proxy forwards `/api/**` to that endpoint. The browser
   therefore calls `/api/...` on the frontend origin; no browser CORS setup is
@@ -43,6 +61,9 @@ The Angular frontend is an Aspire resource, not a project in the .NET solution.
   that address and does not add `llama-server`. Run on its own, the API falls
   back to `http://127.0.0.1:8080`. Override it per machine through normal .NET
   configuration; do not hard-code GPU, machine, or model-specific settings.
+- `AgainstAllTokens.ServiceDefaults` adds OpenTelemetry and the API's own `/health` and
+  `/alive` checks. These are separate from `/api/health`, which also checks
+  `llama-server`.
 - There is no API `appsettings.json` currently. It is not needed for this
   configuration path: the AppHost supplies the default and override to the API
   at runtime.

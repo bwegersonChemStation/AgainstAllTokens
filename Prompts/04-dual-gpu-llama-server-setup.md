@@ -16,6 +16,8 @@ on the default port. By default Aspire starts the server; see
   context size to llama-server, and reports nonzero server exit codes.
   The context option and value are separate arguments (`-c 8192`), as required
   by llama.cpp's argument parser.
+- It passes `--cors-origins localhost` when the build supports that option, so that
+  websites cannot call the server. Otherwise it shows a warning and still starts.
 - `README.md` documents both Windows hardware profiles, llama-server installation,
   frontend installation, AppHost startup, health verification, and the
   `LlamaServer__BaseUrl` override.

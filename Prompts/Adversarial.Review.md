@@ -1,6 +1,6 @@
 You are conducting an **adversarial security, correctness, and architecture review** of the **AgainstAllTokens** repository (`.NET Aspire` + `ASP.NET Core Minimal API` + `Angular` + local `llama.cpp`).
 
-Assume the code has subtle bugs, broken edge cases, and incomplete error handling until you prove otherwise. Do **not** edit files—produce a prioritized findings report (`Critical`, `High`, `Medium`, `Low`) with exact file paths, line numbers, reproduction scenarios, and minimal recommended fixes.
+Assume the code has subtle bugs, broken edge cases, and incomplete error handling until you prove otherwise. Do **not** edit any other file. Save your report to `Prompt.Temp/code-review.md` at the repository root, creating the folder if it is missing; git ignores it on purpose. If you cannot write files, return the report as Markdown. Produce a prioritized findings report (`Critical`, `High`, `Medium`, `Low`) with exact file paths, line numbers, reproduction scenarios, and minimal recommended fixes.
 
 Inspect the entire repo and actively try to break these areas:
 

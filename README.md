@@ -251,7 +251,8 @@ prompts, model output, or credentials.
 - `AgainstAllTokens.FakeLlamaServer/`: stand-in for llama-server in those tests.
 - `against-all-tokens-ui/`: Angular interface and development proxy.
 - `scripts/`: launchers for the app and for a separate llama-server.
-- `Prompts/`: planning and implementation notes.
+- `Prompts/`: numbered files that specify the app, and reusable review prompts.
+- `Prompt.Temp/`: working files such as plans and review reports. Git ignores it.
 
 Run API and model picker tests with `dotnet test .\AgainstAllTokens.sln` and frontend tests with
 `npm --prefix .\against-all-tokens-ui test -- --watch=false`.

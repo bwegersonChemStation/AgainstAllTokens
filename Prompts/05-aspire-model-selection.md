@@ -65,8 +65,8 @@ All are optional. As environment variables, replace `:` with `__`.
 - The list cannot tell which models can chat or return log probabilities. The API
   reports missing log probabilities.
 
-Keep settings, the model list, and launch arguments free of Aspire types. The picker
-may later move into the Angular page.
+Keep settings, the model list, and launch arguments free of Aspire types, because the
+[picker may later move](#possible-later-move-into-the-angular-page).
 
 ## Start script
 
@@ -93,6 +93,58 @@ may later move into the Angular page.
 - Automated tests cover settings, the model list, arguments, and switching, using a
   stand-in for llama-server.
 
+## Design decisions
+
+| Decision | Reason |
+| --- | --- |
+| The picker is in the Aspire dashboard | The request was for an Aspire picker. It may move into the Angular page later |
+| Choosing a model does not start it | The user decides when the running model is replaced |
+| The choice is kept in memory only | The user chose not to have it remembered |
+| The NPU is offered only when its build is configured | It needs a separate OpenVINO build of llama-server |
+| A server started with the script needs `BaseUrl`, even on port 8080 | The API cannot tell whose server answers on a shared port, so a prompt could reach the wrong one |
+| Only servers on this computer are accepted | Prompts must not leave the computer by mistake |
+| A build without `--cors-origins` does not start | Otherwise websites could call the server unnoticed |
+| The executable runs directly, not through PowerShell | No extra process sits between Aspire and the server when it stops |
+| Each launch reads one unchangeable record of the choice | A launch cannot mix the model of one choice with the device of another |
+| The executable is changed on the same resource between restarts | This gives one dashboard entry for both devices. If a later Aspire version stops allowing it, use one entry per device |
+
+## Known risks
+
+- **Port taken at the last moment:** another program could take the chosen port before
+  llama-server starts. Restarting the AppHost picks a new one.
+- **Slow status in the app:** the page checks health every 15 seconds and shows
+  "Unavailable" while a model loads. The dashboard shows progress sooner. Showing the
+  loading state in the page was left for later.
+- **Switching during a generation:** the request fails with the API's existing error.
+- **Stale results:** after a switch, the page keeps the previous answer, labeled with the
+  previous model's name.
+- **Abrupt end of the AppHost:** a llama-server may keep running. The README says how to
+  find and stop it.
+
+## Possible later move into the Angular page
+
+This is not built or decided. To keep it cheap, the model list has no Aspire types,
+models are identified by paths relative to the models folder, and the API knows only the
+server's address.
+
+The move would need:
+
+- **API:** endpoints to list models, switch models, and report the current model and
+  whether it is loading. Accept only names from the list, and stop other websites from
+  triggering a switch.
+- **Angular:** a model list, a loading state, and a rule for switching during a
+  generation.
+- **Aspire:** remove the "Choose model" command, or keep both pickers in agreement.
+- **Process control**, in one of two ways:
+  - llama-server's [router mode](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md#using-multiple-models)
+    loads and unloads models on request. This looks like the better fit, but is untested
+    here. Check that it returns log probabilities and frees graphics memory on a switch.
+    The graphics card and the NPU would need separate routers.
+  - The API asks the AppHost to restart the server. This needs a new local control channel.
+
+One component must own the current model, so that a switch and a generation cannot
+overlap.
+
 ## Implementation
 
 - `AgainstAllTokens.AppHost\LlamaServer.cs`: settings, model list, and launch rules.
@@ -101,7 +153,7 @@ may later move into the Angular page.
 - `AgainstAllTokens.AppHost.Tests\` and `AgainstAllTokens.FakeLlamaServer\`: tests and
   the stand-in server.
 
-Built with Aspire 17.0.2, whose command inputs are a preview feature.
+Built with .NET 10 and Aspire 17.0.2, whose command inputs are a preview feature.
 
 ## Status
 

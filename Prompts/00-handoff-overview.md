@@ -3,6 +3,23 @@
 ## What This Project Is
 A localhost learning tool built with **.NET Aspire**, an **ASP.NET Core Minimal API**, and **Angular** that sends prompts to a local `llama.cpp` (`llama-server`) instance and visualizes per-token log probabilities (`logprobs`) and top-K alternatives.
 
+These numbered files (`00` to `05`, and any added later) are the "0X files". They have two
+jobs: to let an agent rebuild the app from scratch on another computer, and to record the
+architecture for later work. Read them in the order under [Prompt Sequence](#prompt-sequence).
+
+## Scope of v1
+- Check that the API and `llama-server` are available.
+- Send one prompt at a time, without streaming, and return the chosen and alternative
+  tokens with their log probabilities and linear probabilities.
+- Provide generation controls, a health indicator, output colored by confidence that
+  keeps its whitespace, and a token inspector with ranked alternatives.
+- Start `llama-server` from Aspire with a choice of model, or use one the user starts.
+- Work only with a server and model that return `logprobs` and `top_logprobs` from chat
+  completions. Check this on the installed version, because not all of them do.
+
+**Out of scope for v1:** built-in demo presets, a sortable alternatives table,
+authentication, rate limiting, and cloud API keys.
+
 ## Current State
 - **Scaffolding:** Complete (`.AppHost`, `.ServiceDefaults`, `.Api`, Angular UI).
 - **Verified Working:** The AppHost starts the API and the Angular UI, and the UI
@@ -18,7 +35,7 @@ A localhost learning tool built with **.NET Aspire**, an **ASP.NET Core Minimal 
 
 ## Rules for Agents
 - Keep all code hardware-agnostic and localhost-only (no auth, no cloud API keys).
-- Do not add built-in demo presets or a sortable alternatives table in v1.
+- Do not add anything listed as out of scope for v1.
 - Do not include any personal or corporate account names or affiliations in code, comments, or docs.
 
 ## Prompt Sequence

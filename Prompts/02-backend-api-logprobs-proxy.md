@@ -9,7 +9,9 @@ math.
 
 ## Verified implementation
 
-Implementation: `AgainstAllTokens.Api\Program.cs`.
+Platform: ASP.NET Core Minimal API on .NET 10 (`net10.0`).
+Implementation: `AgainstAllTokens.Api\Program.cs` and
+`AgainstAllTokens.Api\LlamaServerAddress.cs`.
 Tests: `AgainstAllTokens.Api.Tests\GenerationTests.cs`.
 
 ### Configuration and health
@@ -17,6 +19,7 @@ Tests: `AgainstAllTokens.Api.Tests\GenerationTests.cs`.
 - Read `LlamaServer:BaseUrl`, defaulting to `http://127.0.0.1:8080`.
 - Accept only addresses on this computer, without a user name or password, so that a
   mistyped address cannot send prompts elsewhere. Do not repeat a password in the error.
+- Accept a trailing slash or `/v1` in the address, and ignore it.
 - Do not follow redirects from the server.
 - `GET /api/health` reports the API as healthy and probes `GET {BaseUrl}/health`.
   It returns HTTP 200 when the upstream responds successfully, or HTTP 503 with
@@ -44,10 +47,11 @@ Tests: `AgainstAllTokens.Api.Tests\GenerationTests.cs`.
   and `top_logprobs` set to the request's `topLogprobs`.
 - Include a `system` message only when `systemPrompt` is non-null and
   non-whitespace; always follow it with the `user` prompt.
+- Allow up to 10 minutes for a generation before treating it as timed out.
 
 ### Response and error behavior
 
-Return the assistant text, model name, and tokens in this JSON shape:
+Return the assistant text, model name, finish reason, and tokens in this JSON shape:
 
 ```json
 {
@@ -76,6 +80,8 @@ responses with ProblemDetails rather than returning incomplete token data.
 - `bytes` holds the raw UTF-8 bytes only when a token is part of a character. The
   completed character appears on the token that finishes it.
 - `model` is the file name only when the server reports a path to a `.gguf` file.
+- `finishReason` is passed on from the server and can be null. `length` means that the
+  answer stopped at a token limit.
 - `reasoning` is true for tokens that precede the answer when the server returns
   `reasoning_content`.
 

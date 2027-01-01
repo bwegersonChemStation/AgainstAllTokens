@@ -6,6 +6,15 @@ Build the localhost learning interface for generating text through the API and
 inspecting each returned token's probability and alternatives. Keep API calls
 same-origin and leave log-probability conversion to the backend.
 
+## Platform and versions
+
+- Angular 22 with standalone components and signals, TypeScript 6.0, and RxJS 7.8.
+- `@angular/build` for builds and the development server, and Vitest 5 with jsdom 31 for
+  tests.
+- npm, and a Node.js version that Angular 22 supports.
+
+`package-lock.json` is the source of truth for exact versions.
+
 ## Verified component paths
 
 Paths below are relative to the repository root:
@@ -35,9 +44,10 @@ Paths below are relative to the repository root:
   do not hard-code API ports or add browser CORS configuration.
 - Send the API request DTO: `systemPrompt`, `prompt`, `temperature`,
   `maxTokens`, and `topLogprobs`.
-- Consume the API response DTO: `fullText`, `model`, and `tokens`; each token
-  contains `token`, `logprob`, `probability`, and `alternatives`, whose entries
-  have `token`, `logprob`, and `probability`.
+- Consume the API response DTO: `fullText`, `model`, `finishReason`, and `tokens`;
+  each token contains `token`, `logprob`, `probability`, `bytes`, `reasoning`, and
+  `alternatives`, whose entries have `token`, `logprob`, `probability`, and `bytes`.
+  `02-backend-api-logprobs-proxy.md` defines these fields.
 - The optional system prompt defaults to empty. Prompt is required and Generate
   is disabled while it is empty or whitespace.
 - Controls default to temperature `0.7`, max tokens `128`, and top logprobs `5`.
@@ -45,7 +55,7 @@ Paths below are relative to the repository root:
   and top logprobs `1–20`.
 - Generation is non-streaming. Show a generating state while awaiting the
   response and display the API ProblemDetails `detail` inline on failure.
-- Poll `/api/health` for the server status and refresh it after generation.
+- Poll `/api/health` every 15 seconds for the server status and refresh it after generation.
 
 ## Token output and inspector
 

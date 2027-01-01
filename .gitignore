@@ -5,4 +5,4 @@
 **/.angular/
 .vs/
 *.gguf
-/PromptTemp/
+/Prompt.Temp/
