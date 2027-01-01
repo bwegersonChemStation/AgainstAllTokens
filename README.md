@@ -19,7 +19,7 @@ the server's sampling settings and are not guarantees of correctness.
 The server version and model must support OpenAI-compatible chat completions
 with `logprobs` and `top_logprobs`. AgainstAllTokens reports an upstream error
 if the expected token data is missing; not every model or server supports it.
-See the [llama.cpp server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md).
+Consult the llama.cpp server documentation for supported options.
 
 ## Run locally
 
