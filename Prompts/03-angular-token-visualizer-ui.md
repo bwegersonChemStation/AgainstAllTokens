@@ -6,76 +6,126 @@ Build the localhost learning interface for generating text through the API and
 inspecting each returned token's probability and alternatives. Keep API calls
 same-origin and leave log-probability conversion to the backend.
 
-## Platform and versions
+**Needs first:** the solution from `01-solution-architecture-and-aspire.md`, and the API
+contract in `02-backend-api-logprobs-proxy.md`.
+**Produces:** the page in `against-all-tokens-ui`, and its tests.
 
-- Angular 22 with standalone components and signals, TypeScript 6.0, and RxJS 7.8.
-- `@angular/build` for builds and the development server, and Vitest 5 with jsdom 31 for
-  tests.
-- npm, and a Node.js version that Angular 22 supports.
+The page must offer everything below. Its look, layout, and exact wording are free.
 
-`package-lock.json` is the source of truth for exact versions.
+## Platform
 
-## Verified component paths
+- Angular with standalone components and signals, created with the Angular CLI. Use the
+  CLI's default builder and test runner.
+- npm, with a `start` script that runs the development server. Commit
+  `package-lock.json`.
+- Update what the page shows through signals, or another way that Angular notices. Recent
+  versions do not notice plain fields that change after a network call.
+- No component library is needed, and none was used.
 
-Paths below are relative to the repository root:
+## Calling the API
 
-- Angular application and generation logic:
-  `against-all-tokens-ui\src\app\app.ts`
-- Controls, health status, token output, and inline error:
-  `against-all-tokens-ui\src\app\app.html`
-- Controls, responsive layout, confidence colors, and token styling:
-  `against-all-tokens-ui\src\app\app.css`
-- Modular token inspector component and probability helpers:
-  `against-all-tokens-ui\src\app\token-inspector.ts`
-- Inspector markup and ranked alternatives:
-  `against-all-tokens-ui\src\app\token-inspector.html`
-- Inspector presentation and probability bars:
-  `against-all-tokens-ui\src\app\token-inspector.css`
-- Angular UI tests:
-  `against-all-tokens-ui\src\app\app.spec.ts`
-- Same-origin development proxy:
-  `against-all-tokens-ui\proxy.conf.cjs`, enabled by
-  `against-all-tokens-ui\angular.json`.
+- Call `/api/health` and `/api/generate` with root-relative URLs. The development proxy
+  from `01` forwards them. Do not hard-code API ports or add CORS configuration.
+- `02` defines the request, the response, and the errors.
 
-## API contract and controls
+## Generation controls
 
-- Call `/api/health` and `/api/generate` with root-relative `fetch` URLs. The
-  Angular development proxy forwards `/api/**` to Aspire's `API_HTTP` endpoint;
-  do not hard-code API ports or add browser CORS configuration.
-- Send the API request DTO: `systemPrompt`, `prompt`, `temperature`,
-  `maxTokens`, and `topLogprobs`.
-- Consume the API response DTO: `fullText`, `model`, `finishReason`, and `tokens`;
-  each token contains `token`, `logprob`, `probability`, `bytes`, `reasoning`, and
-  `alternatives`, whose entries have `token`, `logprob`, `probability`, and `bytes`.
-  `02-backend-api-logprobs-proxy.md` defines these fields.
-- The optional system prompt defaults to empty. Prompt is required and Generate
-  is disabled while it is empty or whitespace.
-- Controls default to temperature `0.7`, max tokens `128`, and top logprobs `5`.
-  Their ranges are temperature `0.0–2.0` with step `0.1`, max tokens `1–1024`,
-  and top logprobs `1–20`.
-- Generation is non-streaming. Show a generating state while awaiting the
-  response and display the API ProblemDetails `detail` inline on failure.
-- Poll `/api/health` every 15 seconds for the server status and refresh it after generation.
+| Control | Range | Default |
+| --- | --- | --- |
+| System prompt | Optional text | Empty |
+| Prompt | Required text | Empty |
+| Temperature | 0 to 2, in steps of 0.1 | 0.7 |
+| Max tokens | 1 to 1024 | 128 |
+| Top logprobs | 1 to 20 | 5 |
 
-## Token output and inspector
+- Show the current value of each numeric control.
+- **Generate** is disabled while the prompt is blank or a generation is running.
+- Generation is not streamed. Starting one clears the previous answer, error, and selected
+  token, and shows that the page is waiting for the model.
+- If it fails, show the `detail` from the API next to the controls. Without one, show the
+  HTTP status. Keep what the user typed, so that they can try again.
 
-- Render response tokens in array order using their original token text.
-  Preserve spaces and newlines with `white-space: pre-wrap`; keep whitespace-only
-  tokens keyboard-selectable and visibly distinguishable.
-- Apply confidence classes by probability: green for `>= 0.70`, amber for
-  `>= 0.30` and `< 0.70`, and red for `< 0.30`.
-- Hovering, focusing, or clicking a token selects it for the separate
-  `TokenInspector` component. Display whitespace markers (`·`, `↵`, `⇥`) where
-  useful, the rounded probability percentage (exact value in a tooltip), and the
-  raw logprob. A clicked token stays selected until it is clicked again.
-- Mark newline, empty, and partial-character tokens visibly without adding the
-  marker to copied text.
-- Show reasoning tokens in a separate collapsible section, and say when the
-  answer stopped at a token limit.
-- Rank alternatives by probability and show inline probability bars. Do not add
-  a sortable alternatives table in v1.
-- Do not add built-in demo presets, authentication, cloud API keys, or personal
-  or corporate account identifiers or affiliations.
+## Server status
+
+- Show whether `llama-server` is being checked, connected, or unavailable.
+- Check `/api/health` when the page opens, every 15 seconds, and after each generation.
+  Stop checking when the page closes.
+
+## Token output
+
+- Show the name of the model that wrote the answer.
+- Show the tokens in order, as one continuous text with its spaces and line breaks. Copying
+  it must give the original text, without any markers.
+- Color each token by probability, and show a legend:
+
+  | Level | Probability | Color |
+  | --- | --- | --- |
+  | High | 0.70 or more | Green |
+  | Medium | 0.30 up to 0.70 | Amber |
+  | Low | Below 0.30 | Red |
+
+- Every token must be visible and selectable, including ones that would have no width:
+  - Spaces-only tokens are marked, for example with an underline.
+  - Line breaks show `↵` where they occur, and still break the line. `\r\n` counts as one.
+  - Empty tokens show `∅`.
+  - Tokens that hold only part of a character show their bytes in hexadecimal, such as
+    `F0 9F`.
+- Put reasoning tokens in a separate section that can be collapsed, with their count. Open
+  it at the start only if there is no answer after it.
+- Say when the answer stopped at a token limit (`finishReason` is `length`), and when no
+  token probabilities were returned.
+
+## Selecting a token
+
+- Hovering over a token, or moving the keyboard focus to it, shows it in the inspector. It
+  stays there until another token is shown.
+- Clicking a token, or pressing Enter or Space on it, pins it. While a token is pinned,
+  hovering over others or moving the focus does not change the inspector.
+- Choosing the pinned token again unpins it. Choosing another token pins that one instead.
+- Show which token is pinned, both in the text and in the inspector.
+- Tokens are reachable with the keyboard, and have names for screen readers.
+
+## Token inspector
+
+For the selected token, show:
+
+- Its text, with visible markers: `·` for a space, `↵` for a line break, and `⇥` for a tab.
+  Use `∅` for an empty token, and bytes in hexadecimal for part of a character.
+- Its raw bytes, if the API returned them, with a note that it is part of a character.
+- Its probability as a percentage with up to two decimals, and the exact value in a
+  tooltip. Show `<0.01%` for smaller values above zero, and `>99.99%` for larger values
+  below 100%, so that rounding never claims 0% or 100%. An exact 0 shows `0%`.
+- Its raw log probability.
+- Its alternatives, from most to least probable, each with its text, percentage, and a bar
+  as long as its probability. Sorting them must not change the response's own order. Say so
+  when there are none.
+
+With nothing selected, explain how to select a token.
+
+Do not add a sortable alternatives table, demo presets, authentication, cloud API keys, or
+personal or corporate account identifiers.
+
+## Verification
+
+Test with a stand-in for the API. Cover:
+
+- Control defaults, and **Generate** being disabled for a blank prompt.
+- The page updating by itself after the health check, a successful generation, and a
+  failed one.
+- The color thresholds, at 0.70 and 0.30 and just below each.
+- Markers for spaces, line breaks, empty tokens, and partial characters, with the copied
+  text unchanged.
+- Percentage rounding at both ends.
+- Alternatives ranked without changing the response.
+- Pinning, hovering while pinned, and unpinning.
+- Reasoning kept apart from the answer, and the token limit notice.
+
+Then run the production build and the tests:
+
+```powershell
+npm run build
+npm test -- --watch=false
+```
 
 ## Status
 

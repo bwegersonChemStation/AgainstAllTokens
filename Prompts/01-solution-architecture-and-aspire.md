@@ -8,80 +8,91 @@ server, and by default a local `llama.cpp` server. The API proxies generation
 requests to that server; the browser calls the API through the Angular same-origin
 development proxy.
 
-## Platform and versions
+```text
+Browser → Angular dev server → /api/** proxy → API → llama-server
+          (frontend)                           (api)  (llama-server, or your own)
+```
 
-- .NET 10: every project targets `net10.0`. Use the .NET 10 SDK, or a later one that can
-  target it, with the .NET 10 runtime.
-- Aspire 17.0.2: `Aspire.Hosting.AppHost`, `Aspire.Hosting.DotNet`, and
-  `Aspire.Hosting.JavaScript` in the AppHost, and `Aspire.Hosting.Testing` in its tests.
-  The Aspire CLI and its local development certificate are also needed.
-- xUnit 2.9 for the .NET tests.
-- Angular 22 for the frontend; see `03-angular-token-visualizer-ui.md`.
+**Needs first:** the versions chosen in `00-handoff-overview.md`.
+**Produces:** a solution that builds, and an AppHost that starts an API and a page that
+have no features yet. `05-aspire-model-selection.md` adds `llama-server` later.
+
+## Platform
+
+- Every .NET project targets the same .NET version.
+- The AppHost uses Aspire's hosting packages for .NET projects and JavaScript apps. Its
+  tests use Aspire's testing package. In Aspire 17, those are `Aspire.Hosting.AppHost`,
+  `Aspire.Hosting.DotNet` with `AddDotnetProject`, and `Aspire.Hosting.JavaScript`. The
+  older `Aspire.AppHost.Sdk` and `AddProject<T>` are obsolete and cause build warnings.
+- The Aspire CLI and its local development certificate are required. Aspire 17 needs parts
+  of the CLI to build and run the AppHost, and otherwise tries to download them.
 - Packages come from nuget.org only, as set in `NuGet.Config`.
+- The AppHost references `YamlDotNet` directly only to replace a version with a known
+  vulnerability that Aspire 17.0.2 brings. Leave it out if a restore gives no warning
+  without it.
 
-These are the versions the app was built with. The project files and
-`package-lock.json` are the source of truth for exact package versions.
+## What to build
 
-## Verified repository layout
+### Solution
 
-Paths below are relative to the repository root:
+- Put every .NET project in `AgainstAllTokens.sln`. The Angular app is an Aspire resource,
+  not a project in the solution.
+- Ignore build output and models in git, as listed in `00`.
 
-- Solution: `AgainstAllTokens.sln` (no `.slnx` file is present).
-- Aspire AppHost project: `AgainstAllTokens.AppHost\AgainstAllTokens.AppHost.csproj`
-  and `AgainstAllTokens.AppHost\Program.cs`.
-- API project: `AgainstAllTokens.Api\AgainstAllTokens.Api.csproj` and
-  `AgainstAllTokens.Api\Program.cs`.
-- Shared Aspire service defaults: `AgainstAllTokens.ServiceDefaults\AgainstAllTokens.ServiceDefaults.csproj`
-  and `AgainstAllTokens.ServiceDefaults\Extensions.cs`.
-- API tests: `AgainstAllTokens.Api.Tests\AgainstAllTokens.Api.Tests.csproj`.
-- AppHost tests: `AgainstAllTokens.AppHost.Tests\`, with a stand-in server in
-  `AgainstAllTokens.FakeLlamaServer\`.
-- Angular frontend: `against-all-tokens-ui\`, identified by
-  `against-all-tokens-ui\angular.json` and `against-all-tokens-ui\package.json`.
-- Angular development proxy: `against-all-tokens-ui\proxy.conf.cjs`.
+### Service defaults
 
-- Launch scripts: `scripts\start-app.ps1` for the whole app and
-  `scripts\start-llama-server.ps1` for a separate server.
+- A shared library that the API uses, with one call to add services and one to map
+  endpoints.
+- OpenTelemetry metrics and traces for ASP.NET Core and outgoing HTTP requests, and .NET
+  runtime metrics. Export them only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, which
+  Aspire does.
+- The API's own `/health` and `/alive`. These are separate from `/api/health`, which also
+  checks `llama-server`.
+- Never add prompts or answers to logs or telemetry.
 
-The Angular frontend is an Aspire resource, not a project in the .NET solution.
+### AppHost
 
-## Orchestration and configuration
+- Add the API as `api`. Its launch profile lets the system choose a free port, so that it
+  cannot clash with another program. If ASP.NET Core refuses port 0 on `localhost`, use
+  `127.0.0.1`.
+- Add the Angular app as `frontend`, run with its `start` script. Aspire chooses its port.
+  The README tells the user to install the page's packages once. If Aspire also installs
+  them by itself, that is fine.
+- Give the page the API's HTTP endpoint as the environment variable `API_HTTP`.
+- The page waits for the API. Neither waits for `llama-server`, which may not start until
+  the user chooses a model.
+- Give the API the address of `llama-server` as `LlamaServer__BaseUrl`. Until `05` is done,
+  pass on `LlamaServer:BaseUrl` if it is set, and otherwise nothing.
+- Make the AppHost easy for the Aspire CLI to find. The original used an
+  `aspire.config.json` that names the AppHost project.
 
-- `AgainstAllTokens.AppHost\Program.cs` registers the API project at
-  `../AgainstAllTokens.Api/AgainstAllTokens.Api.csproj` and the Angular app at
-  `../against-all-tokens-ui`. The frontend waits for the API, but neither waits for
-  `llama-server`.
-- Aspire supplies the API's HTTP endpoint to the Angular dev server as
-  `API_HTTP`. The Angular proxy forwards `/api/**` to that endpoint. The browser
-  therefore calls `/api/...` on the frontend origin; no browser CORS setup is
-  required.
-- The AppHost adds `llama-server` as a resource, as described in
-  `05-aspire-model-selection.md`, and gives its address to the API as
-  `LlamaServer__BaseUrl`. If `LlamaServer:BaseUrl` is set, the AppHost forwards
-  that address and does not add `llama-server`. Run on its own, the API falls
-  back to `http://127.0.0.1:8080`. Override it per machine through normal .NET
-  configuration; do not hard-code GPU, machine, or model-specific settings.
-- `AgainstAllTokens.ServiceDefaults` adds OpenTelemetry and the API's own `/health` and
-  `/alive` checks. These are separate from `/api/health`, which also checks
-  `llama-server`.
-- There is no API `appsettings.json` currently. It is not needed for this
-  configuration path: the AppHost supplies the default and override to the API
-  at runtime.
+### Development proxy
+
+- The Angular development server forwards `/api/**` to `API_HTTP`. The browser therefore
+  calls `/api/...` on the page's own address, and no CORS setup is required.
+- If `API_HTTP` is missing, show a message that says to run the page through Aspire, and end
+  the process. In Angular 22, an error thrown in the proxy file shows the message but leaves
+  the command running.
+
+## Configuration
+
+- Use normal .NET configuration. Do not hard-code settings for a GPU, computer, or model.
+- The AppHost gives the API the address of the server it starts, or the one the user set.
+  Run on its own, the API falls back to `http://127.0.0.1:8080`.
+- No `appsettings.json` is needed.
 - Keep the app localhost-only. Do not add authentication, cloud API keys, or
   user/corporate account identifiers or affiliations to source, comments, or
   documentation.
 
 ## Acceptance criteria
 
-- The named project paths match the repository and the AppHost references the
-  API and Angular frontend.
-- Frontend `/api/*` requests are forwarded by its dev proxy to the Aspire API
-  endpoint on the frontend's origin.
-- The address of the server Aspire starts reaches the API. `LlamaServer:BaseUrl`
-  replaces it and can be set without machine-specific
-  source changes.
-- The AppHost builds, and source/documentation contain no personal or corporate
-  account identifiers, emails, affiliations, or hard-coded credentials.
+- The solution builds without warnings.
+- Starting the AppHost shows `api` and `frontend` as running in the dashboard, and the
+  page opens from its link there.
+- A request to `/api/...` on the page's address reaches the API.
+- `LlamaServer:BaseUrl` can be set per computer without changing source.
+- Source and documentation contain no personal or corporate account identifiers, emails,
+  affiliations, or credentials.
 
 ## Status
 
@@ -92,4 +103,4 @@ The Angular frontend is an Aspire resource, not a project in the .NET solution.
 - [DONE] Targeted source/documentation scan found no emails or hard-coded
   credential assignments.
 - [DONE] `dotnet build .\AgainstAllTokens.AppHost\AgainstAllTokens.AppHost.csproj --no-restore`
-  succeeded with 0 warnings and 0 errors.
+  succeeded with 0 warnings and 0 errors.

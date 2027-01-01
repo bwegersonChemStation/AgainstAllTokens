@@ -6,12 +6,23 @@ Start llama-server from Aspire along with the API and the Angular app, and let t
 user choose the model. Keep the feature independent of any one computer: paths and
 devices come from settings, never from source.
 
+**Needs first:** the AppHost from `01-solution-architecture-and-aspire.md`, and the API
+with its address rules from `02-backend-api-logprobs-proxy.md`.
+**Produces:** the `llama-server` resource with its "Choose model" command,
+`scripts/start-app.ps1`, `AgainstAllTokens.AppHost.Tests`, and
+`AgainstAllTokens.FakeLlamaServer`.
+
 ## Behavior
 
 - **A model is named in the settings:** llama-server starts with it automatically.
 - **No model is named:** llama-server is listed in the Aspire dashboard but not
   started. The user runs its "Choose model" command, picks from a list, and then
   starts it by hand. Choosing never starts, stops, or restarts anything.
+- **The dialog** asks for a model and, if the NPU is offered, a device: the graphics card,
+  which is the default, or the NPU. Afterward, the user sees which model was chosen and is told to press Start
+  or Restart. In Aspire 17, the dashboard does not show the message of a command that
+  succeeds, so return the text as a result that is displayed at once.
+- **Starting without a choice** fails with "Choose a model first".
 - **Switching:** choose another model, then restart llama-server. The API and the
   Angular app keep running.
 - **Your own server:** if `LlamaServer:BaseUrl` is set, Aspire does not add
@@ -31,37 +42,51 @@ All are optional. As environment variables, replace `:` with `__`.
 | `LlamaServer:Device` | `gpu` or `npu`, for automatic start | `gpu` |
 | `LlamaServer:BaseUrl` | Address of a server the user starts | None |
 
-- Blank values count as not set. Relative paths start at the repository root.
+- Blank values count as not set. Relative paths start at the repository root. An
+  executable given without a folder is looked up on `PATH`.
+- Apply the address rules from `02` to `BaseUrl`.
 - Stop startup with an explanation when `BaseUrl` and `ModelPath` are both set, when
   the device is unknown, or when `npu` is requested without `NpuServerExe`.
-- Name any ignored settings in the AppHost's output.
+- An unknown `Device` is an error even without `ModelPath`, but is not checked when
+  `BaseUrl` is set.
+- Tell the user which settings are ignored, both in the AppHost's output and in the
+  dashboard, because the Aspire CLI may send that output only to a log file: with `BaseUrl`, all the others, and
+  without `ModelPath`, `Device`.
 
 ## Starting llama-server
 
-- Run the executable directly, on a free port of `127.0.0.1` chosen when the AppHost
-  starts. Give the API that address. A fixed port could belong to another server.
+- Run the executable directly with `-m <model> --host 127.0.0.1 --port <port>` and the
+  options below, on a free port chosen when the AppHost starts. Give the API that address. A fixed port could belong to another server.
 - Do not use Aspire's proxy for the endpoint. Before llama-server runs, the proxy
   accepts requests and leaves them waiting.
 - Use `/health` as the health check. The API and the Angular app must not wait for it.
 - Graphics card: `-ngl 99 -c 8192`, and `LLAMA_ARG_DEVICE` from the terminal if set.
 - NPU: `-ngl 99 -c 1024`, `GGML_OPENVINO_DEVICE=NPU`, and
   `GGML_OPENVINO_NPU_CONFIG=NPU_COMPILER_TYPE=PLUGIN`.
-- Remove every other inherited `LLAMA_ARG_*` and those two OpenVINO variables. Blanking
+- Remove every other inherited `LLAMA_ARG_*` and those two OpenVINO variables from the
+  AppHost's own environment, and name the removed ones in the server's log. Blanking
   them is not enough, because llama-server also reads blank values. An OpenVINO build
   does not even start when `LLAMA_ARG_DEVICE` names a graphics device.
 - Pass `--cors-origins localhost`, so that websites cannot call the server. Refuse to
   start a build without that option, and say to update it.
-- Before each start, check that the model and the executable exist. Explain failures on
-  the llama-server resource only, and keep the picker usable afterward.
+- Before each start, check that the model and the executable exist, and that the build's
+  `--help` lists `--cors-origins`. Give up on `--help` after 30 seconds. Explain failures on
+  the llama-server resource only, name the setting to correct, and keep the picker usable
+  afterward.
+- The two devices can use different executables, so a switch must also change the program
+  that the same resource runs.
 
 ## Model list
 
 - List `.gguf` files by path relative to the models folder, sorted, with sizes. Read
-  the folder each time the dialog opens, and show which folder it is.
+  the folder each time the dialog opens, and show which folder it is. Write the home
+  folder as `~`, because its name often identifies a person.
 - Leave out `mmproj*` files, links, and folders that cannot be read. List a model split
-  into parts once, with its total size, and only when every part is present.
+  into parts once, with its total size, and only when every part is present. Parts are
+  named like `name-00001-of-00003.gguf`, and llama-server is given the first one.
 - Accept a choice only if it matches a new listing.
-- Reject a choice while llama-server is starting or stopping.
+- Reject a choice while Aspire shows llama-server as starting or stopping. A server that
+  runs but is still loading its model does not count.
 - The list cannot tell which models can chat or return log probabilities. The API
   reports missing log probabilities.
 
@@ -70,14 +95,32 @@ Keep settings, the model list, and launch arguments free of Aspire types, becaus
 
 ## Start script
 
-`scripts\start-app.ps1` starts the AppHost and opens the dashboard's login link once.
+`scripts\start-app.ps1` starts the AppHost and opens the dashboard's login link once. It
+works in Windows PowerShell 5.1 and in PowerShell 7.
+
+| Option | Purpose | Default |
+| --- | --- | --- |
+| `-ModelPath` | Start this model automatically | None |
+| `-Device` | `gpu` or `npu`, for that model | `gpu` |
+| `-GpuDevice` | Graphics device, such as `Vulkan0` | Found automatically |
+| `-OpenVinoDirectory` | Folder to search for an OpenVINO build | `llama-openvino` in the home folder |
+| `-NoBrowser` | Do not open the dashboard | Off |
 
 - Read the link from `aspire ps --format Json`. Do not read it from the output of
   `dotnet run`, which leaves the link out when it is redirected.
 - Leave the AppHost's output and Ctrl+C untouched. Ignore an AppHost that was already
   running, because its link is about to stop working.
-- Find the graphics card and the OpenVINO build on each computer. Keep values that are
-  already set, and start without the NPU if no build is found.
+- Find the graphics card with `llama-server --list-devices`. If it lists several devices
+  and exactly one is NVIDIA, use that one. If the choice is unclear, show a warning that
+  lists them, and let llama-server decide.
+- Use the newest `llama-server.exe` in the OpenVINO folder. Start without the NPU if there
+  is none. Say which card was chosen and whether the NPU is offered.
+- Keep values that are already set, except where an option replaces them. Look for neither
+  device when `LlamaServer__BaseUrl` is set.
+- If the Aspire CLI is missing, show a warning that the app may not start without it, and
+  try without opening the browser.
+- A relative `-ModelPath` starts at the current folder, as usual in a terminal. The setting
+  of the same name starts at the repository root.
 - Put the terminal's variables back afterward, removing those that were not set.
 
 ## Acceptance criteria
@@ -145,15 +188,44 @@ The move would need:
 One component must own the current model, so that a switch and a generation cannot
 overlap.
 
-## Implementation
+## Automated tests
 
-- `AgainstAllTokens.AppHost\LlamaServer.cs`: settings, model list, and launch rules.
-- `AgainstAllTokens.AppHost\LlamaServerResource.cs`: the Aspire resource and command.
-- `AgainstAllTokens.Api\LlamaServerAddress.cs`: address rules shared with the AppHost.
-- `AgainstAllTokens.AppHost.Tests\` and `AgainstAllTokens.FakeLlamaServer\`: tests and
-  the stand-in server.
+Test settings, the model list, and launch arguments by themselves. Test switching by
+running the real AppHost and API, without the page, against a stand-in for llama-server.
 
-Built with .NET 10 and Aspire 17.0.2, whose command inputs are a preview feature.
+`AgainstAllTokens.FakeLlamaServer` is a small web program that accepts the same arguments:
+
+- `--help` prints `--cors-origins`.
+- `/health` and `/v1/chat/completions` answer as llama-server does. The answer's text
+  reports which copy of the program is running, the context size, and the `LLAMA_ARG_*` and
+  `GGML_OPENVINO_*` variables it received.
+- A model whose name starts with `slow` is unhealthy for five seconds. One that starts with
+  `crash` exits at once with code 1.
+
+Cover these cases with it:
+
+- Without a model, llama-server is not started, and the API answers with HTTP 503 at once.
+  Starting it fails until a model is chosen.
+- A choice outside the models folder is refused.
+- After choosing and starting, the answer names the model and shows the graphics card's
+  settings. Choosing a second model on the NPU changes nothing until a restart. Then the
+  answer shows the second model and only the NPU's settings.
+- Leftover `LLAMA_ARG_*` and `GGML_OPENVINO_*` variables do not reach the server.
+- A named model starts automatically, and is unhealthy while it loads.
+- After a missing model and a crash, another model can still be chosen and started.
+- `start-app.ps1` with fakes for `aspire`, `dotnet`, and `llama-server`: device choice,
+  values that are already set, and variables put back afterward. It is meant for Windows,
+  so also run it there, or report that as not run.
+
+Use folder and model names with spaces and accented letters.
+
+## Notes from the original build
+
+It used .NET 10 and Aspire 17.0.2, whose command inputs were a preview feature. Check
+whether that has changed.
+
+It shows the message after a choice as a command's success message, and names ignored
+settings only in the AppHost's output. The trial rebuild found that users may see neither.
 
 ## Status
 
