@@ -1,6 +1,6 @@
 <header>
   <div><h1>AgainstAllTokens</h1><p>Explore the probabilities behind each token.</p></div>
-  <span class="health" [class.connected]="health === 'Connected'" role="status">llama-server: {{ health }}</span>
+  <span class="health" [class.connected]="health() === 'Connected'" role="status">llama-server: {{ health() }}</span>
 </header>
 
 <main>
@@ -16,22 +16,33 @@
     <input id="max-tokens" type="range" min="1" max="1024" step="1" [(ngModel)]="maxTokens">
     <label for="top-logprobs">Top logprobs <output>{{ topLogprobs }}</output></label>
     <input id="top-logprobs" type="range" min="1" max="20" step="1" [(ngModel)]="topLogprobs">
-    <button class="generate" type="button" (click)="generate()" [disabled]="loading || !prompt.trim()">
-      {{ loading ? 'Generating…' : 'Generate' }}
+    <button class="generate" type="button" (click)="generate()" [disabled]="loading() || !prompt.trim()">
+      {{ loading() ? 'Generating…' : 'Generate' }}
     </button>
-    @if (error) { <p class="error" role="alert">{{ error }}</p> }
+    @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   </section>
 
   <section class="output" aria-labelledby="output-title">
     <h2 id="output-title">Output</h2>
     <p class="legend"><span class="high">High ≥ 70%</span> <span class="medium">Medium ≥ 30%</span> <span class="low">Low &lt; 30%</span></p>
-    @if (result) {
+    @if (result(); as result) {
       <p class="model">Model: {{ result.model }}</p>
-      <div class="tokens" aria-label="Generated tokens">@for (token of result.tokens; track $index) {<button type="button" class="token" [class.high]="confidence(token.probability) === 'high'" [class.medium]="confidence(token.probability) === 'medium'" [class.low]="confidence(token.probability) === 'low'" [class.whitespace]="isWhitespaceToken(token.token)" (mouseenter)="selected = token" (focus)="selected = token" (click)="selected = token" [attr.aria-label]="'Inspect token ' + displayToken(token.token)">{{ token.token }}</button>}</div>
+      @if (reasoningTokens().length) {
+        <details class="reasoning" [open]="!answerTokens().length">
+          <summary>Reasoning ({{ reasoningTokens().length }} tokens)</summary>
+          <ng-container [ngTemplateOutlet]="tokenList" [ngTemplateOutletContext]="{ $implicit: reasoningTokens(), label: 'Reasoning tokens' }" />
+        </details>
+      }
+      <ng-container [ngTemplateOutlet]="tokenList" [ngTemplateOutletContext]="{ $implicit: answerTokens(), label: 'Generated tokens' }" />
+      @if (result.finishReason === 'length') { <p class="cut-off" role="status">Stopped at a token limit, so the answer may be incomplete.</p> }
       @if (result.tokens.length === 0) { <p>No token probabilities were returned.</p> }
     } @else {
-      <p class="empty">{{ loading ? 'Waiting for the model…' : 'Generate a response to inspect its tokens.' }}</p>
+      <p class="empty">{{ loading() ? 'Waiting for the model…' : 'Generate a response to inspect its tokens.' }}</p>
     }
-    <app-token-inspector [token]="selected" />
+    <app-token-inspector [token]="selected()" [pinned]="pinned() !== null" />
   </section>
 </main>
+
+<ng-template #tokenList let-tokens let-label="label">
+  <div class="tokens" role="group" [attr.aria-label]="label">@for (token of tokens; track $index) {<span role="button" tabindex="0" class="token" [class.high]="confidence(token.probability) === 'high'" [class.medium]="confidence(token.probability) === 'medium'" [class.low]="confidence(token.probability) === 'low'" [class.whitespace]="isWhitespaceToken(token.token)" [class.pinned]="pinned() === token" [attr.data-marker]="marker(token)" [attr.aria-pressed]="pinned() === token" (mouseenter)="hovered.set(token)" (focus)="hovered.set(token)" (click)="togglePin(token)" (keydown.enter)="togglePin(token, $event)" (keydown.space)="togglePin(token, $event)" [attr.aria-label]="'Inspect token ' + describeToken(token)">{{ token.token }}</span>}</div>
+</ng-template>

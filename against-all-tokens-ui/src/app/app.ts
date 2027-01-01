@@ -1,6 +1,7 @@
-import { Component, OnDestroy, OnInit } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TokenInspector, TokenInfo, visibleTokenText } from './token-inspector';
+import { TokenInspector, TokenInfo, describeToken, formatBytes, visibleTokenText } from './token-inspector';
 
 interface GenerateRequest {
   systemPrompt: string | null;
@@ -13,12 +14,13 @@ interface GenerateRequest {
 interface GenerateResponse {
   fullText: string;
   model: string;
+  finishReason?: string | null;
   tokens: TokenInfo[];
 }
 
 @Component({
   selector: 'app-root',
-  imports: [FormsModule, TokenInspector],
+  imports: [FormsModule, NgTemplateOutlet, TokenInspector],
   templateUrl: './app.html',
   styleUrl: './app.css',
 })
@@ -28,11 +30,15 @@ export class App implements OnInit, OnDestroy {
   temperature = 0.7;
   maxTokens = 128;
   topLogprobs = 5;
-  loading = false;
-  health = 'Checking';
-  error = '';
-  result: GenerateResponse | null = null;
-  selected: TokenInfo | null = null;
+  readonly loading = signal(false);
+  readonly health = signal('Checking');
+  readonly error = signal('');
+  readonly result = signal<GenerateResponse | null>(null);
+  readonly hovered = signal<TokenInfo | null>(null);
+  readonly pinned = signal<TokenInfo | null>(null);
+  readonly selected = computed(() => this.pinned() ?? this.hovered());
+  readonly reasoningTokens = computed(() => this.result()?.tokens.filter(token => token.reasoning) ?? []);
+  readonly answerTokens = computed(() => this.result()?.tokens.filter(token => !token.reasoning) ?? []);
   private healthTimer?: ReturnType<typeof setInterval>;
 
   ngOnInit(): void {
@@ -47,18 +53,19 @@ export class App implements OnInit, OnDestroy {
   async checkHealth(): Promise<void> {
     try {
       const response = await fetch('/api/health');
-      this.health = response.ok ? 'Connected' : 'Unavailable';
+      this.health.set(response.ok ? 'Connected' : 'Unavailable');
     } catch {
-      this.health = 'Unavailable';
+      this.health.set('Unavailable');
     }
   }
 
   async generate(): Promise<void> {
-    if (!this.prompt.trim() || this.loading) return;
-    this.loading = true;
-    this.error = '';
-    this.result = null;
-    this.selected = null;
+    if (!this.prompt.trim() || this.loading()) return;
+    this.loading.set(true);
+    this.error.set('');
+    this.result.set(null);
+    this.hovered.set(null);
+    this.pinned.set(null);
     try {
       const request: GenerateRequest = {
         systemPrompt: this.systemPrompt,
@@ -76,11 +83,11 @@ export class App implements OnInit, OnDestroy {
         const problem = await response.json().catch(() => null);
         throw new Error(problem?.detail || `Request failed (HTTP ${response.status}).`);
       }
-      this.result = await response.json() as GenerateResponse;
+      this.result.set(await response.json() as GenerateResponse);
     } catch (error) {
-      this.error = error instanceof Error ? error.message : 'Generation failed.';
+      this.error.set(error instanceof Error ? error.message : 'Generation failed.');
     } finally {
-      this.loading = false;
+      this.loading.set(false);
       void this.checkHealth();
     }
   }
@@ -89,8 +96,18 @@ export class App implements OnInit, OnDestroy {
     return probability >= 0.7 ? 'high' : probability >= 0.3 ? 'medium' : 'low';
   }
 
-  displayToken(token: string): string {
-    return visibleTokenText(token);
+  togglePin(token: TokenInfo, event?: Event): void {
+    event?.preventDefault();
+    this.hovered.set(token);
+    this.pinned.update(pinned => pinned === token ? null : token);
+  }
+
+  readonly describeToken = describeToken;
+
+  /** A visible stand-in, drawn by CSS so that it is never copied, for tokens that would have no width. */
+  marker(token: TokenInfo): string | null {
+    if (!token.token) return token.bytes?.length ? formatBytes(token.bytes) : '∅';
+    return /[\r\n]/.test(token.token) ? visibleTokenText(token.token.replace(/[^\r\n]/g, '')) : null;
   }
 
   isWhitespaceToken(token: string): boolean {

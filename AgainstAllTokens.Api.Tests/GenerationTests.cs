@@ -178,6 +178,139 @@ public class GenerationTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    [Theory]
+    [InlineData("Development", "{bad")]
+    [InlineData("Development", "")]
+    [InlineData("Development", """{"prompt":"x","maxTokens":1.5,"topLogprobs":1}""")]
+    [InlineData("Production", "{bad")]
+    [InlineData("Production", "")]
+    public async Task Unreadable_requests_yield_bad_request_problem(string environment, string body)
+    {
+        using var factory = CreateFactory(_ => throw new InvalidOperationException("Unexpected call"))
+            .WithWebHostBuilder(builder => builder.UseEnvironment(environment));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsync("/api/generate", new StringContent(body, Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
+    }
+
+    [Fact]
+    public async Task Upstream_error_message_is_included_and_shortened()
+    {
+        var message = "the request exceeds the available context size" + new string('x', 1000);
+        using var factory = CreateFactory(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = JsonContent.Create(new { error = new { code = 400, message } })
+        }));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var detail = problem.RootElement.GetProperty("detail").GetString()!;
+        Assert.Contains("exceeds the available context size", detail);
+        Assert.True(detail.Length < 500);
+    }
+
+    [Theory]
+    [InlineData("<html>boom</html>")]
+    [InlineData("[]")]
+    [InlineData("""{"error":{"code":500}}""")]
+    public async Task Upstream_errors_without_a_message_keep_the_generic_advice(string body)
+    {
+        using var factory = CreateFactory(_ => Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError)
+        {
+            Content = new StringContent(body)
+        }));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.Contains("Confirm the URL", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Upstream_timeout_yields_service_unavailable()
+    {
+        using var factory = CreateFactory(_ => throw new TaskCanceledException("timed out"));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("timed out", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Characters_split_across_tokens_are_reassembled()
+    {
+        // The three tokens carry the four UTF-8 bytes of one emoji, as llama-server reports them.
+        using var factory = CreateFactory(_ => Task.FromResult(JsonResponse("""
+            {"model":"test","choices":[{"finish_reason":"stop","message":{"content":"\uD83E\uDD99!"},"logprobs":{"content":[
+            {"token":"","bytes":[240,159],"logprob":-0.5,"top_logprobs":[{"token":"","bytes":[240,159],"logprob":-0.5}]},
+            {"token":"\uFFFD","bytes":[166],"logprob":-0.5,"top_logprobs":[]},
+            {"token":"\uFFFD","bytes":[153],"logprob":-0.5,"top_logprobs":[]},
+            {"token":"!","bytes":[33],"logprob":-0.5,"top_logprobs":[{"token":"!","bytes":[33],"logprob":-0.5}]}]}}]}
+            """)));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var tokens = result.RootElement.GetProperty("tokens").EnumerateArray().ToArray();
+        Assert.Equal(["", "", "\U0001F999", "!"], tokens.Select(token => token.GetProperty("token").GetString()));
+        Assert.Equal([240, 159], tokens[0].GetProperty("bytes").EnumerateArray().Select(value => value.GetInt32()));
+        Assert.Equal([153], tokens[2].GetProperty("bytes").EnumerateArray().Select(value => value.GetInt32()));
+        Assert.Equal(JsonValueKind.Null, tokens[3].GetProperty("bytes").ValueKind);
+        Assert.Equal(2, tokens[0].GetProperty("alternatives")[0].GetProperty("bytes").GetArrayLength());
+        Assert.Equal("!", tokens[3].GetProperty("alternatives")[0].GetProperty("token").GetString());
+    }
+
+    [Theory]
+    [InlineData("4", "two plus", "stop", new[] { true, true, true, true, false })]
+    [InlineData("", "two plus</think>4", "length", new[] { true, true, true, true, true })]
+    [InlineData("<think>two plus</think>4", null, "stop", new[] { false, false, false, false, false })]
+    public async Task Reasoning_tokens_and_finish_reason_are_reported(
+        string content, string? reasoning, string finishReason, bool[] expected)
+    {
+        var tokens = new[] { "<think>", "two", " plus", "</think>", "4" }
+            .Select(token => new { token, logprob = -0.5, top_logprobs = Array.Empty<object>() });
+        using var factory = CreateFactory(_ => Task.FromResult(JsonResponse(JsonSerializer.Serialize(new
+        {
+            model = "test",
+            choices = new[] { new { finish_reason = finishReason, message = new { content, reasoning_content = reasoning }, logprobs = new { content = tokens } } }
+        }))));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(finishReason, result.RootElement.GetProperty("finishReason").GetString());
+        Assert.Equal(expected, result.RootElement.GetProperty("tokens").EnumerateArray().Select(token => token.GetProperty("reasoning").GetBoolean()));
+    }
+
+    [Theory]
+    [InlineData("http://127.0.0.1:9000")]
+    [InlineData("http://127.0.0.1:9000/")]
+    [InlineData("http://127.0.0.1:9000/v1/")]
+    public async Task Configured_base_url_reaches_the_server(string baseUrl)
+    {
+        Uri? requested = null;
+        using var factory = CreateFactoryWithRealClient(baseUrl, request =>
+        {
+            requested = request.RequestUri;
+            return Task.FromResult(JsonResponse(ValidCompletion));
+        });
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("http://127.0.0.1:9000/v1/chat/completions", requested!.ToString());
+    }
+
+    [Theory]
+    [InlineData("127.0.0.1:9000")]
+    [InlineData("localhost:9000")]
+    [InlineData("")]
+    public void Invalid_base_url_stops_startup_with_a_clear_message(string baseUrl)
+    {
+        using var factory = CreateFactoryWithRealClient(baseUrl, _ => throw new InvalidOperationException("Unexpected call"));
+        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
+        Assert.Contains("LlamaServer:BaseUrl", error.ToString());
+    }
+
     private const string ValidCompletion = """
         {"model":"test","choices":[{"message":{"content":"Hello"},
         "logprobs":{"content":[{"token":"Hello","logprob":-0.5,"top_logprobs":[]}]}}]}
@@ -196,6 +329,16 @@ public class GenerationTests
                 services.RemoveAll<IHttpClientFactory>();
                 services.AddSingleton<IHttpClientFactory>(new FakeClientFactory(send));
             });
+        });
+
+    // Keeps the application's own HttpClient configuration and replaces only the network layer.
+    private static WebApplicationFactory<Program> CreateFactoryWithRealClient(
+        string baseUrl, Func<HttpRequestMessage, Task<HttpResponseMessage>> send) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("LlamaServer:BaseUrl", baseUrl);
+            builder.ConfigureServices(services =>
+                services.AddHttpClient("llama").ConfigurePrimaryHttpMessageHandler(() => new FakeHandler(send)));
         });
 
     private sealed class FakeClientFactory(Func<HttpRequestMessage, Task<HttpResponseMessage>> send) : IHttpClientFactory

@@ -5,8 +5,9 @@ A localhost learning tool built with **.NET Aspire**, an **ASP.NET Core Minimal 
 
 ## Current State
 - **Scaffolding:** Complete (`.AppHost`, `.ServiceDefaults`, `.Api`, Angular UI).
-- **Verified Working:** [List what builds/runs, e.g., Aspire launches API + Angular]
-- **Not Yet Implemented / Next Step:** Start with `Prompts/[next-file].md`.
+- **Verified Working:** The AppHost starts the API and the Angular UI, and the UI
+  reaches the API through its development proxy. API and UI tests pass.
+- **Not Yet Verified:** A real llama-server, model, and GPU on either machine.
 
 ## Machine Profiles
 - **Workstation:** Windows, NVIDIA RTX 4080 (16 GB VRAM), no NPU.

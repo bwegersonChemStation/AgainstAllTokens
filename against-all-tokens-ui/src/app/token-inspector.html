@@ -1,17 +1,19 @@
 <aside class="inspector" aria-label="Token inspector">
   <h3>Token inspector</h3>
   @if (token; as selected) {
+    @if (pinned) { <p class="pinned">Pinned. Click the token again to unpin it.</p> }
     <dl>
-      <dt>Token</dt><dd><code>{{ displayToken(selected.token) }}</code></dd>
-      <dt>Probability</dt><dd>{{ percent(selected.probability) }}</dd>
+      <dt>Token</dt><dd><code>{{ describeToken(selected) }}</code></dd>
+      @if (selected.bytes?.length) { <dt>Raw bytes</dt><dd><code>{{ formatBytes(selected.bytes!) }}</code> (part of a character)</dd> }
+      <dt>Probability</dt><dd [title]="exactPercent(selected.probability)">{{ percent(selected.probability) }}</dd>
       <dt>Logprob</dt><dd>{{ selected.logprob }}</dd>
     </dl>
     <h4>Alternatives</h4>
     @for (alternative of rankedAlternatives(); track $index) {
       <div class="alternative">
-        <div><code>{{ displayToken(alternative.token) }}</code><span>{{ percent(alternative.probability) }}</span></div>
+        <div><code>{{ describeToken(alternative) }}</code><span [title]="exactPercent(alternative.probability)">{{ percent(alternative.probability) }}</span></div>
         <div class="track"><div class="bar" [style.width.%]="alternative.probability * 100"></div></div>
       </div>
     } @empty { <p>No alternatives returned.</p> }
-  } @else { <p>Hover, focus, or click a token to inspect it.</p> }
+  } @else { <p>Hover over or focus a token to inspect it. Click it to keep it selected.</p> }
 </aside>

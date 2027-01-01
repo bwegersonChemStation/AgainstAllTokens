@@ -3,8 +3,11 @@
 A localhost token-probability visualizer using .NET Aspire, an ASP.NET Core
 Minimal API, Angular, and a separately running `llama.cpp` server.
 Output is colored by probability;
-hover, focus, or click a token to inspect its alternatives. Probabilities reflect
-the server's sampling settings and are not guarantees of correctness.
+hover over or focus a token to inspect its alternatives, or click it to keep it
+selected. Probabilities come
+from the model's raw scores, before temperature and other sampling settings are
+applied. Those settings affect which token is chosen, so the chosen token may not
+be the most probable one. Probabilities are not guarantees of correctness.
 
 ## Requirements
 
@@ -47,7 +50,16 @@ From the repository root in PowerShell:
    ```
 
    The script binds to `127.0.0.1` and accepts `-Port`, `-ContextSize`,
-   `-GpuLayers`, and `-ServerExe` overrides.
+   `-GpuLayers`, and `-ServerExe` overrides. It also stops other websites from
+   calling the server through your browser, if your llama-server build supports
+   `--cors-origins`; otherwise it shows a warning.
+
+   If Windows reports that running scripts is disabled, allow it for the current
+   terminal only, then run the script again:
+
+   ```powershell
+   Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+   ```
 
 2. In another terminal, install frontend dependencies once, then start Aspire:
 
@@ -73,6 +85,10 @@ variable in the AppHost terminal before starting it:
 $env:LlamaServer__BaseUrl = "http://127.0.0.1:8081"
 dotnet run --project .\AgainstAllTokens.AppHost
 ```
+
+Use a full address including `http://`. A trailing `/v1` is accepted and ignored.
+The API stops at startup with an explanation if the address is invalid. The
+AppHost does not read .NET user secrets, so use the environment variable.
 
 The application has no authentication and is intended for trusted local use.
 Do not expose its services to untrusted networks or commit models, private

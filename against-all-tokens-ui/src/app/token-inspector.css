@@ -8,3 +8,4 @@ code { white-space: pre-wrap; overflow-wrap: anywhere; }
 .alternative > div:first-child { display: flex; justify-content: space-between; gap: 1rem; }
 .track { height: .45rem; background: #e6ebf0; border-radius: 1rem; overflow: hidden; margin-top: .25rem; }
 .bar { height: 100%; background: #4974a7; }
+.pinned { color: #536274; font-size: .85rem; }

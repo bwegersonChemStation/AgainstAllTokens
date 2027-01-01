@@ -56,7 +56,12 @@ Paths below are relative to the repository root:
   `>= 0.30` and `< 0.70`, and red for `< 0.30`.
 - Hovering, focusing, or clicking a token selects it for the separate
   `TokenInspector` component. Display whitespace markers (`·`, `↵`, `⇥`) where
-  useful, the exact probability percentage, and the raw logprob.
+  useful, the rounded probability percentage (exact value in a tooltip), and the
+  raw logprob. A clicked token stays selected until it is clicked again.
+- Mark newline, empty, and partial-character tokens visibly without adding the
+  marker to copied text.
+- Show reasoning tokens in a separate collapsible section, and say when the
+  answer stopped at a token limit.
 - Rank alternatives by probability and show inline probability bars. Do not add
   a sortable alternatives table in v1.
 - Do not add built-in demo presets, authentication, cloud API keys, or personal
@@ -74,4 +79,4 @@ Paths below are relative to the repository root:
 - [DONE] Confirmed v1 excludes demo presets, sortable tables, authentication,
   cloud API keys, emails, and hard-coded credentials.
 - [DONE] `npm run build` passed.
-- [DONE] `npm test -- --watch=false` passed: 4 tests.
+- [DONE] `npm test -- --watch=false` passed: 12 tests.

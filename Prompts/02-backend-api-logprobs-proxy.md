@@ -50,13 +50,16 @@ Return the assistant text, model name, and tokens in this JSON shape:
 {
   "fullText": "Generated text",
   "model": "model name",
+  "finishReason": "stop",
   "tokens": [
     {
       "token": "text",
       "logprob": -0.5,
       "probability": 0.6065306597,
+      "bytes": null,
+      "reasoning": false,
       "alternatives": [
-        { "token": "other", "logprob": -1.0, "probability": 0.3678794412 }
+        { "token": "other", "logprob": -1.0, "probability": 0.3678794412, "bytes": null }
       ]
     }
   ]
@@ -67,12 +70,19 @@ For each chosen and alternative token, preserve the raw `logprob` and calculate
 `probability` as `Math.Exp(logprob)`. Reject unsupported or malformed upstream
 responses with ProblemDetails rather than returning incomplete token data.
 
-- Invalid requests: HTTP 400 ProblemDetails.
+- `bytes` holds the raw UTF-8 bytes only when a token is part of a character. The
+  completed character appears on the token that finishes it.
+- `reasoning` is true for tokens that precede the answer when the server returns
+  `reasoning_content`.
+
+- Invalid or unreadable requests: HTTP 400 ProblemDetails.
 - Unreachable or timed-out upstream: HTTP 503 ProblemDetails with the configured
   base URL and a corrective action.
 - Non-success upstream status: HTTP 502 ProblemDetails, except upstream HTTP
   503 remains HTTP 503. The detail includes the configured base URL, upstream
-  status, and a corrective action.
+  status, and the upstream error message when there is one, or otherwise a
+  corrective action.
+- Invalid `LlamaServer:BaseUrl`: the API stops at startup with an explanation.
 - No authentication, cloud API keys, or personal/corporate account identifiers
   are part of this localhost API.
 
@@ -99,6 +109,6 @@ dotnet test
   alternative tokens.
 - [DONE] Added actionable configured-URL details for upstream failures and
   covered upstream error handling with ProblemDetails tests.
-- [DONE] `dotnet test` passed: 18 passed, 0 failed.
+- [DONE] `dotnet test` passed: 38 passed, 0 failed.
 - [DONE] Confirmed the API remains localhost-focused without authentication,
   cloud API keys, emails, or hard-coded credentials.

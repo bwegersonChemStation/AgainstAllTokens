@@ -25,7 +25,14 @@ if ([System.IO.Path]::GetExtension($ModelPath) -ine '.gguf') {
     throw "Model file must have a .gguf extension: $ModelPath"
 }
 $server = Get-Command $ServerExe -CommandType Application -ErrorAction Stop
-& $server.Source -m $ModelPath --host 127.0.0.1 --port $Port -ngl $GpuLayers -c $ContextSize
+$serverArgs = @('-m', $ModelPath, '--host', '127.0.0.1', '--port', $Port, '-ngl', $GpuLayers, '-c', $ContextSize)
+# By default llama-server accepts browser requests from any website. Older builds have no option to limit this.
+if ((& $server.Source --help | Out-String).Contains('--cors-origins')) {
+    $serverArgs += @('--cors-origins', 'localhost')
+} else {
+    Write-Warning 'This llama-server build cannot restrict browser access, so websites you visit may be able to call it. Consider updating it.'
+}
+& $server.Source @serverArgs
 if ($LASTEXITCODE -ne 0) {
     throw "llama-server exited with code $LASTEXITCODE."
 }

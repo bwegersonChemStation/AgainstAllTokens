@@ -1,19 +1,23 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
-var llamaServerBaseUrl = builder.Configuration["LlamaServer:BaseUrl"] ?? "http://127.0.0.1:8080";
+// Development otherwise turns unreadable request bodies into HTTP 500.
+builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+var llamaServerBaseUrl = NormalizeBaseUrl(builder.Configuration["LlamaServer:BaseUrl"] ?? "http://127.0.0.1:8080");
 builder.Services.AddHttpClient("llama", client =>
 {
-    client.BaseAddress = new Uri(llamaServerBaseUrl.TrimEnd('/') + "/");
+    client.BaseAddress = new Uri(llamaServerBaseUrl + "/");
     client.Timeout = TimeSpan.FromMinutes(10);
 });
 var app = builder.Build();
 app.UseExceptionHandler();
+app.UseStatusCodePages();
 app.MapDefaultEndpoints();
 
 app.MapGet("/api/health", async (IHttpClientFactory factory, CancellationToken cancellationToken) =>
@@ -58,11 +62,17 @@ app.MapPost("/api/generate", async (GenerateRequest request, IHttpClientFactory 
             new { messages, temperature = request.Temperature, max_tokens = request.MaxTokens,
                 stream = false, logprobs = true, top_logprobs = request.TopLogprobs }, cancellationToken);
         if (!response.IsSuccessStatusCode)
+        {
+            var upstreamMessage = await ReadUpstreamErrorAsync(response, cancellationToken);
             return Results.Problem(statusCode: response.StatusCode == HttpStatusCode.ServiceUnavailable ? 503 : 502,
                 title: "llama-server request failed",
-                detail: $"The server at {llamaServerBaseUrl.TrimEnd('/')} returned HTTP {(int)response.StatusCode}. Confirm the URL and that llama-server supports the requested endpoint.");
+                detail: $"The server at {llamaServerBaseUrl} returned HTTP {(int)response.StatusCode}" + (upstreamMessage is null
+                    ? ". Confirm the URL and that llama-server supports the requested endpoint."
+                    : $": {upstreamMessage}"));
+        }
 
-        var completion = await response.Content.ReadFromJsonAsync<Completion>(cancellationToken);
+        await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var completion = await JsonSerializer.DeserializeAsync<Completion>(body, JsonSerializerOptions.Web, cancellationToken);
         var choice = completion?.Choices?.FirstOrDefault();
         if (choice?.Message?.Content is null || choice.Logprobs?.Content is null || completion?.Model is null ||
             choice.Logprobs.Content.Any(token => token is null || !ValidToken(token) || token.TopLogprobs is null ||
@@ -70,19 +80,18 @@ app.MapPost("/api/generate", async (GenerateRequest request, IHttpClientFactory 
             return Results.Problem(statusCode: 502, title: "Unsupported llama-server response",
                 detail: "The response did not contain valid token log probabilities. Check server and model support.");
 
-        return Results.Ok(new GenerateResponse(choice.Message.Content, completion.Model,
-            choice.Logprobs.Content.Select(token => new OutputToken(token!.Token!, token.Logprob!.Value, Math.Exp(token.Logprob.Value),
-                token.TopLogprobs!.Select(alt => new OutputAlternative(alt!.Token!, alt.Logprob!.Value, Math.Exp(alt.Logprob.Value))).ToArray())).ToArray()));
+        return Results.Ok(new GenerateResponse(choice.Message.Content, completion.Model, choice.FinishReason,
+            ToOutputTokens(choice.Logprobs.Content!, choice.Message.ReasoningContent, choice.Message.Content)));
     }
     catch (HttpRequestException)
     {
         return Results.Problem(statusCode: 503, title: "llama-server unavailable",
-            detail: $"Could not connect to llama-server at {llamaServerBaseUrl.TrimEnd('/')}. Confirm that it is running and that LlamaServer:BaseUrl is correct.");
+            detail: $"Could not connect to llama-server at {llamaServerBaseUrl}. Confirm that it is running and that LlamaServer:BaseUrl is correct.");
     }
     catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
     {
         return Results.Problem(statusCode: 503, title: "llama-server timed out",
-            detail: $"The request to llama-server at {llamaServerBaseUrl.TrimEnd('/')} timed out. Confirm that the server is responsive.");
+            detail: $"The request to llama-server at {llamaServerBaseUrl} timed out. Confirm that the server is responsive.");
     }
     catch (JsonException)
     {
@@ -92,19 +101,110 @@ app.MapPost("/api/generate", async (GenerateRequest request, IHttpClientFactory 
 
 app.Run();
 
+static string NormalizeBaseUrl(string value)
+{
+    var url = value.Trim().TrimEnd('/');
+    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        throw new InvalidOperationException(
+            $"LlamaServer:BaseUrl is '{value}', which is not a valid URL. Use a full address such as http://127.0.0.1:8080.");
+    // Endpoint paths already include /v1, so accept OpenAI-style base URLs too.
+    return url.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? url[..^3].TrimEnd('/') : url;
+}
+
+static async Task<string?> ReadUpstreamErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+{
+    const int maxLength = 300;
+    try
+    {
+        await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
+        using var json = await JsonDocument.ParseAsync(body, cancellationToken: cancellationToken);
+        if (json.RootElement.ValueKind != JsonValueKind.Object || !json.RootElement.TryGetProperty("error", out var error))
+            return null;
+        if (error.ValueKind == JsonValueKind.Object && error.TryGetProperty("message", out var message))
+            error = message;
+        if (error.ValueKind != JsonValueKind.String || string.IsNullOrWhiteSpace(error.GetString()))
+            return null;
+        var text = error.GetString()!.Trim();
+        return text.Length <= maxLength ? text : text[..maxLength] + "…";
+    }
+    catch (JsonException)
+    {
+        return null;
+    }
+}
+
+static OutputToken[] ToOutputTokens(LlamaToken?[] tokens, string? reasoning, string answer)
+{
+    // One decoder spans all tokens, so a character split across tokens appears on the token that completes it.
+    var decoder = Encoding.UTF8.GetDecoder();
+    var texts = tokens.Select(token =>
+    {
+        if (ToBytes(token!.Bytes) is not { } bytes)
+        {
+            decoder.Reset();
+            return token.Token!;
+        }
+        var chars = new char[Encoding.UTF8.GetMaxCharCount(bytes.Length)];
+        return new string(chars, 0, decoder.GetChars(bytes, chars, flush: false));
+    }).ToArray();
+
+    var answerStart = FindAnswerStart(string.Concat(texts), reasoning, answer);
+    var position = 0;
+    return tokens.Select((token, index) =>
+    {
+        position += texts[index].Length;
+        return new OutputToken(texts[index], token!.Logprob!.Value, Math.Exp(token.Logprob.Value),
+            PartialBytes(token.Bytes, texts[index]), position <= answerStart,
+            token.TopLogprobs!.Select(alt =>
+            {
+                var text = AlternativeText(alt!);
+                return new OutputAlternative(text, alt!.Logprob!.Value, Math.Exp(alt.Logprob.Value), PartialBytes(alt.Bytes, text));
+            }).ToArray());
+    }).ToArray();
+}
+
+// llama-server returns reasoning separately from the answer, but lists the tokens of both together.
+// Returns -1 when there is no reasoning to mark.
+static int FindAnswerStart(string generated, string? reasoning, string answer)
+{
+    if (string.IsNullOrWhiteSpace(reasoning)) return -1;
+    if (string.IsNullOrWhiteSpace(answer)) return generated.Length;
+    return generated.LastIndexOf(answer.Trim(), StringComparison.Ordinal);
+}
+
+static string AlternativeText(Alternative alternative)
+{
+    if (ToBytes(alternative.Bytes) is not { } bytes) return alternative.Token!;
+    try
+    {
+        return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+    }
+    catch (DecoderFallbackException)
+    {
+        return "";
+    }
+}
+
+static byte[]? ToBytes(int[]? values) =>
+    values is null || values.Any(value => value is < 0 or > 255) ? null : values.Select(value => (byte)value).ToArray();
+
+// Raw bytes are only worth returning when the text does not already represent them.
+static int[]? PartialBytes(int[]? values, string text) =>
+    ToBytes(values) is { } bytes && !bytes.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(text)) ? values : null;
+
 static bool ValidAlternative(Alternative alternative) =>
     alternative.Token is not null && alternative.Logprob is double value && double.IsFinite(value) && value <= 0;
 static bool ValidToken(LlamaToken token) =>
     token.Token is not null && token.Logprob is double value && double.IsFinite(value) && value <= 0;
 
 public record GenerateRequest(string? SystemPrompt, string? Prompt, double Temperature, int MaxTokens, int TopLogprobs);
-public record GenerateResponse(string FullText, string Model, OutputToken[] Tokens);
-public record OutputToken(string Token, double Logprob, double Probability, OutputAlternative[] Alternatives);
-public record OutputAlternative(string Token, double Logprob, double Probability);
+public record GenerateResponse(string FullText, string Model, string? FinishReason, OutputToken[] Tokens);
+public record OutputToken(string Token, double Logprob, double Probability, int[]? Bytes, bool Reasoning, OutputAlternative[] Alternatives);
+public record OutputAlternative(string Token, double Logprob, double Probability, int[]? Bytes);
 public record Completion(string? Model, Choice[]? Choices);
-public record Choice(Message? Message, Logprobs? Logprobs);
-public record Message(string? Content);
+public record Choice(Message? Message, Logprobs? Logprobs, [property: JsonPropertyName("finish_reason")] string? FinishReason);
+public record Message(string? Content, [property: JsonPropertyName("reasoning_content")] string? ReasoningContent);
 public record Logprobs(LlamaToken?[]? Content);
-public record LlamaToken(string? Token, double? Logprob, [property: JsonPropertyName("top_logprobs")] Alternative?[]? TopLogprobs);
-public record Alternative(string? Token, double? Logprob);
+public record LlamaToken(string? Token, double? Logprob, int[]? Bytes, [property: JsonPropertyName("top_logprobs")] Alternative?[]? TopLogprobs);
+public record Alternative(string? Token, double? Logprob, int[]? Bytes);
 public partial class Program;
