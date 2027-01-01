@@ -72,6 +72,7 @@ responses with ProblemDetails rather than returning incomplete token data.
 
 - `bytes` holds the raw UTF-8 bytes only when a token is part of a character. The
   completed character appears on the token that finishes it.
+- `model` is the file name only when the server reports a path to a `.gguf` file.
 - `reasoning` is true for tokens that precede the answer when the server returns
   `reasoning_content`.
 
@@ -109,6 +110,6 @@ dotnet test
   alternative tokens.
 - [DONE] Added actionable configured-URL details for upstream failures and
   covered upstream error handling with ProblemDetails tests.
-- [DONE] `dotnet test` passed: 38 passed, 0 failed.
+- [DONE] `dotnet test` passed: 42 passed, 0 failed.
 - [DONE] Confirmed the API remains localhost-focused without authentication,
   cloud API keys, emails, or hard-coded credentials.

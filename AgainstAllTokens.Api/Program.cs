@@ -80,7 +80,7 @@ app.MapPost("/api/generate", async (GenerateRequest request, IHttpClientFactory 
             return Results.Problem(statusCode: 502, title: "Unsupported llama-server response",
                 detail: "The response did not contain valid token log probabilities. Check server and model support.");
 
-        return Results.Ok(new GenerateResponse(choice.Message.Content, completion.Model, choice.FinishReason,
+        return Results.Ok(new GenerateResponse(choice.Message.Content, ModelName(completion.Model), choice.FinishReason,
             ToOutputTokens(choice.Logprobs.Content!, choice.Message.ReasoningContent, choice.Message.Content)));
     }
     catch (HttpRequestException)
@@ -100,6 +100,11 @@ app.MapPost("/api/generate", async (GenerateRequest request, IHttpClientFactory 
 });
 
 app.Run();
+
+// llama-server reports the model file's full path unless it was given an alias. Paths may come from Windows or
+// Linux. Other names, such as "organization/model", are kept whole.
+static string ModelName(string model) =>
+    model.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) ? model[(model.LastIndexOfAny(['/', '\\']) + 1)..] : model;
 
 static string NormalizeBaseUrl(string value)
 {

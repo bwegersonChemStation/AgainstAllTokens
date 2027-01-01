@@ -119,9 +119,11 @@ describe('page updates after network calls', () => {
   };
 
   it('marks tokens that would otherwise be invisible without changing their text', async () => {
-    const tokens = await showTokens([token('a'), token('.\n\n'), token('', { bytes: [240, 159] }), token('')]);
-    expect(tokens.map(element => element.dataset['marker'])).toEqual([undefined, '↵↵', 'F0 9F', '∅']);
-    expect(text('.tokens')).toBe('a.');
+    const tokens = await showTokens([token('a'), token(':\n\n'), token('\nb\n'), token('', { bytes: [240, 159] }), token('')]);
+    const shown = (element: HTMLElement) =>
+      [...element.children].map(part => (part.getAttribute('data-marker') ?? '') + part.textContent!.trim()).join('');
+    expect(tokens.map(shown)).toEqual(['a', ':↵↵', '↵b↵', 'F0 9F', '∅']);
+    expect(page.querySelector('.tokens')!.textContent).toBe('a:\n\n\nb\n');
   });
 
   it('keeps a clicked token selected until it is clicked again', async () => {

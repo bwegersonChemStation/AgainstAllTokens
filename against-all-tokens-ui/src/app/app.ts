@@ -104,10 +104,14 @@ export class App implements OnInit, OnDestroy {
 
   readonly describeToken = describeToken;
 
-  /** A visible stand-in, drawn by CSS so that it is never copied, for tokens that would have no width. */
-  marker(token: TokenInfo): string | null {
-    if (!token.token) return token.bytes?.length ? formatBytes(token.bytes) : '∅';
-    return /[\r\n]/.test(token.token) ? visibleTokenText(token.token.replace(/[^\r\n]/g, '')) : null;
+  /**
+   * Splits a token so that each run of line breaks gets a marker where it occurs. CSS draws the markers,
+   * so they are never copied. Tokens that would otherwise have no width get a marker too.
+   */
+  tokenParts(token: TokenInfo): { text: string; marker: string | null }[] {
+    if (!token.token) return [{ text: '', marker: token.bytes?.length ? formatBytes(token.bytes) : '∅' }];
+    return token.token.split(/([\r\n]+)/).filter(text => text)
+      .map(text => ({ text, marker: /[\r\n]/.test(text) ? visibleTokenText(text) : null }));
   }
 
   isWhitespaceToken(token: string): boolean {

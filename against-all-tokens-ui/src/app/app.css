@@ -21,7 +21,7 @@ input[type=range] { width: 100%; accent-color: #315e91; }
 .model, .empty { color: #536274; }
 .tokens { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; }
 .token { border-radius: .2rem; padding: .15rem 0; cursor: pointer; }
-.token[data-marker]::before { content: attr(data-marker); color: #536274; font-size: .75em; }
+.token [data-marker]::before { content: attr(data-marker); color: #536274; font-size: .75em; }
 .token.pinned { outline: 2px solid #202c38; }
 .reasoning { margin-bottom: 1rem; color: #536274; }
 .reasoning summary { cursor: pointer; }

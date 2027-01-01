@@ -311,6 +311,21 @@ public class GenerationTests
         Assert.Contains("LlamaServer:BaseUrl", error.ToString());
     }
 
+    [Theory]
+    [InlineData(@"C:\Models\Test-7B-Q4_K_M.gguf", "Test-7B-Q4_K_M.gguf")]
+    [InlineData("/srv/models/Test-7B.GGUF", "Test-7B.GGUF")]
+    [InlineData("Test-7B.gguf", "Test-7B.gguf")]
+    [InlineData("organization/model", "organization/model")]
+    public async Task Model_is_reported_without_its_file_path(string reported, string expected)
+    {
+        using var factory = CreateFactory(_ => Task.FromResult(JsonResponse(
+            ValidCompletion.Replace("\"test\"", JsonSerializer.Serialize(reported)))));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal(expected, result.RootElement.GetProperty("model").GetString());
+    }
+
     private const string ValidCompletion = """
         {"model":"test","choices":[{"message":{"content":"Hello"},
         "logprobs":{"content":[{"token":"Hello","logprob":-0.5,"top_logprobs":[]}]}}]}
