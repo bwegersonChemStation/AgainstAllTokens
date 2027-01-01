@@ -1,0 +1,10 @@
+.inspector { margin-top: 2rem; border-top: 1px solid #d5dce3; padding-top: 1rem; }
+h3, h4 { margin: 0 0 .75rem; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1rem; }
+dt { color: #536274; }
+dd { margin: 0; overflow-wrap: anywhere; }
+code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.alternative { margin: .75rem 0; }
+.alternative > div:first-child { display: flex; justify-content: space-between; gap: 1rem; }
+.track { height: .45rem; background: #e6ebf0; border-radius: 1rem; overflow: hidden; margin-top: .25rem; }
+.bar { height: 100%; background: #4974a7; }

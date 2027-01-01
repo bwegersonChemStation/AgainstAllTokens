@@ -1,8 +1,9 @@
 # Agent instructions
 
-This repository is at the planning stage for an application to review LLM log
-probabilities. Do not assume a language, framework, provider, or feature set has
-been chosen.
+This repository contains a localhost application for reviewing log probabilities
+from a local llama.cpp server. See [README.md](README.md) for the current
+architecture and setup. Do not assume future providers or features have been
+chosen.
 
 ## Working with the user
 
