@@ -2,14 +2,14 @@
   <h3>Token inspector</h3>
   @if (token; as selected) {
     <dl>
-      <dt>Token</dt><dd><code>{{ selected.token | json }}</code></dd>
+      <dt>Token</dt><dd><code>{{ displayToken(selected.token) }}</code></dd>
       <dt>Probability</dt><dd>{{ percent(selected.probability) }}</dd>
       <dt>Logprob</dt><dd>{{ selected.logprob }}</dd>
     </dl>
     <h4>Alternatives</h4>
     @for (alternative of rankedAlternatives(); track $index) {
       <div class="alternative">
-        <div><code>{{ alternative.token | json }}</code><span>{{ percent(alternative.probability) }}</span></div>
+        <div><code>{{ displayToken(alternative.token) }}</code><span>{{ percent(alternative.probability) }}</span></div>
         <div class="track"><div class="bar" [style.width.%]="alternative.probability * 100"></div></div>
       </div>
     } @empty { <p>No alternatives returned.</p> }

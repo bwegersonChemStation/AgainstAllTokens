@@ -11,15 +11,21 @@ param(
     [int] $ContextSize = 8192,
 
     [ValidateRange(0, 2147483647)]
-    [int] $GpuLayers = 99
+    [int] $GpuLayers = 99,
+
+    [ValidateNotNullOrEmpty()]
+    [string] $ServerExe = 'llama-server.exe'
 )
 
 $ErrorActionPreference = 'Stop'
 if (-not (Test-Path -LiteralPath $ModelPath -PathType Leaf)) {
     throw "Model file not found: $ModelPath"
 }
-$server = Get-Command llama-server.exe -CommandType Application -ErrorAction Stop
-& $server.Source --model $ModelPath --host 127.0.0.1 --port $Port --ctx-size $ContextSize --n-gpu-layers $GpuLayers
+if ([System.IO.Path]::GetExtension($ModelPath) -ine '.gguf') {
+    throw "Model file must have a .gguf extension: $ModelPath"
+}
+$server = Get-Command $ServerExe -CommandType Application -ErrorAction Stop
+& $server.Source -m $ModelPath --host 127.0.0.1 --port $Port -ngl $GpuLayers -c $ContextSize
 if ($LASTEXITCODE -ne 0) {
     throw "llama-server exited with code $LASTEXITCODE."
 }

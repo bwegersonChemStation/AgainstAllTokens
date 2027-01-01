@@ -1,6 +1,14 @@
 import { Component, OnDestroy, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { TokenInspector, TokenInfo } from './token-inspector';
+import { TokenInspector, TokenInfo, visibleTokenText } from './token-inspector';
+
+interface GenerateRequest {
+  systemPrompt: string | null;
+  prompt: string;
+  temperature: number;
+  maxTokens: number;
+  topLogprobs: number;
+}
 
 interface GenerateResponse {
   fullText: string;
@@ -18,7 +26,7 @@ export class App implements OnInit, OnDestroy {
   systemPrompt = '';
   prompt = '';
   temperature = 0.7;
-  maxTokens = 256;
+  maxTokens = 128;
   topLogprobs = 5;
   loading = false;
   health = 'Checking';
@@ -52,16 +60,17 @@ export class App implements OnInit, OnDestroy {
     this.result = null;
     this.selected = null;
     try {
+      const request: GenerateRequest = {
+        systemPrompt: this.systemPrompt,
+        prompt: this.prompt,
+        temperature: Number(this.temperature),
+        maxTokens: Number(this.maxTokens),
+        topLogprobs: Number(this.topLogprobs),
+      };
       const response = await fetch('/api/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          systemPrompt: this.systemPrompt,
-          prompt: this.prompt,
-          temperature: Number(this.temperature),
-          maxTokens: Number(this.maxTokens),
-          topLogprobs: Number(this.topLogprobs),
-        }),
+        body: JSON.stringify(request),
       });
       if (!response.ok) {
         const problem = await response.json().catch(() => null);
@@ -78,5 +87,13 @@ export class App implements OnInit, OnDestroy {
 
   confidence(probability: number): string {
     return probability >= 0.7 ? 'high' : probability >= 0.3 ? 'medium' : 'low';
+  }
+
+  displayToken(token: string): string {
+    return visibleTokenText(token);
+  }
+
+  isWhitespaceToken(token: string): boolean {
+    return token.length > 0 && /^\s+$/.test(token);
   }
 }

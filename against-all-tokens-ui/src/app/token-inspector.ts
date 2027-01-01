@@ -1,5 +1,4 @@
 import { Component, Input } from '@angular/core';
-import { JsonPipe } from '@angular/common';
 
 export interface Alternative {
   token: string;
@@ -11,9 +10,12 @@ export interface TokenInfo extends Alternative {
   alternatives: Alternative[];
 }
 
+export function visibleTokenText(token: string): string {
+  return token.replace(/\r\n/g, '↵').replace(/[\r\n]/g, '↵').replace(/\t/g, '⇥').replace(/ /g, '·');
+}
+
 @Component({
   selector: 'app-token-inspector',
-  imports: [JsonPipe],
   templateUrl: './token-inspector.html',
   styleUrl: './token-inspector.css',
 })
@@ -26,5 +28,9 @@ export class TokenInspector {
 
   percent(probability: number): string {
     return `${probability * 100}%`;
+  }
+
+  displayToken(token: string): string {
+    return visibleTokenText(token);
   }
 }

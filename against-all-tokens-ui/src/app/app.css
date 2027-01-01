@@ -21,6 +21,7 @@ input[type=range] { width: 100%; accent-color: #315e91; }
 .model, .empty { color: #536274; }
 .tokens { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.9; }
 .token { display: inline; border: 0; border-radius: .2rem; padding: .15rem 0; margin: 0; font: inherit; color: inherit; white-space: pre-wrap; cursor: pointer; }
+.token.whitespace { border-bottom: 1px dotted #536274; }
 .token:focus-visible { outline: 2px solid #174b84; outline-offset: 1px; }
 .error { color: #a12525; }
 @media (max-width: 700px) { main { grid-template-columns: 1fr; } header { align-items: flex-start; flex-direction: column; } }

@@ -6,10 +6,10 @@ using System.Text.Json.Serialization;
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
+var llamaServerBaseUrl = builder.Configuration["LlamaServer:BaseUrl"] ?? "http://127.0.0.1:8080";
 builder.Services.AddHttpClient("llama", client =>
 {
-    var baseUrl = builder.Configuration["LlamaServer:BaseUrl"] ?? "http://127.0.0.1:8080";
-    client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+    client.BaseAddress = new Uri(llamaServerBaseUrl.TrimEnd('/') + "/");
     client.Timeout = TimeSpan.FromMinutes(10);
 });
 var app = builder.Build();
@@ -59,7 +59,8 @@ app.MapPost("/api/generate", async (GenerateRequest request, IHttpClientFactory 
                 stream = false, logprobs = true, top_logprobs = request.TopLogprobs }, cancellationToken);
         if (!response.IsSuccessStatusCode)
             return Results.Problem(statusCode: response.StatusCode == HttpStatusCode.ServiceUnavailable ? 503 : 502,
-                title: "llama-server request failed", detail: $"The server returned HTTP {(int)response.StatusCode}.");
+                title: "llama-server request failed",
+                detail: $"The server at {llamaServerBaseUrl.TrimEnd('/')} returned HTTP {(int)response.StatusCode}. Confirm the URL and that llama-server supports the requested endpoint.");
 
         var completion = await response.Content.ReadFromJsonAsync<Completion>(cancellationToken);
         var choice = completion?.Choices?.FirstOrDefault();
@@ -75,11 +76,13 @@ app.MapPost("/api/generate", async (GenerateRequest request, IHttpClientFactory 
     }
     catch (HttpRequestException)
     {
-        return Results.Problem(statusCode: 503, title: "llama-server unavailable", detail: "Could not connect to llama-server.");
+        return Results.Problem(statusCode: 503, title: "llama-server unavailable",
+            detail: $"Could not connect to llama-server at {llamaServerBaseUrl.TrimEnd('/')}. Confirm that it is running and that LlamaServer:BaseUrl is correct.");
     }
     catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
     {
-        return Results.Problem(statusCode: 503, title: "llama-server timed out", detail: "The generation request timed out.");
+        return Results.Problem(statusCode: 503, title: "llama-server timed out",
+            detail: $"The request to llama-server at {llamaServerBaseUrl.TrimEnd('/')} timed out. Confirm that the server is responsive.");
     }
     catch (JsonException)
     {

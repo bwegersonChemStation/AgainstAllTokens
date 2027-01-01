@@ -9,7 +9,7 @@
     <label for="system">System prompt <small>(optional)</small></label>
     <textarea id="system" rows="3" [(ngModel)]="systemPrompt"></textarea>
     <label for="prompt">Prompt</label>
-    <textarea id="prompt" rows="7" [(ngModel)]="prompt"></textarea>
+    <textarea id="prompt" rows="7" required [(ngModel)]="prompt"></textarea>
     <label for="temperature">Temperature <output>{{ temperature }}</output></label>
     <input id="temperature" type="range" min="0" max="2" step="0.1" [(ngModel)]="temperature">
     <label for="max-tokens">Max tokens <output>{{ maxTokens }}</output></label>
@@ -27,7 +27,7 @@
     <p class="legend"><span class="high">High ≥ 70%</span> <span class="medium">Medium ≥ 30%</span> <span class="low">Low &lt; 30%</span></p>
     @if (result) {
       <p class="model">Model: {{ result.model }}</p>
-      <div class="tokens" aria-label="Generated tokens">@for (token of result.tokens; track $index) {<button type="button" class="token" [class]="confidence(token.probability)" (mouseenter)="selected = token" (focus)="selected = token" (click)="selected = token" [attr.aria-label]="'Inspect token ' + token.token">{{ token.token }}</button>}</div>
+      <div class="tokens" aria-label="Generated tokens">@for (token of result.tokens; track $index) {<button type="button" class="token" [class.high]="confidence(token.probability) === 'high'" [class.medium]="confidence(token.probability) === 'medium'" [class.low]="confidence(token.probability) === 'low'" [class.whitespace]="isWhitespaceToken(token.token)" (mouseenter)="selected = token" (focus)="selected = token" (click)="selected = token" [attr.aria-label]="'Inspect token ' + displayToken(token.token)">{{ token.token }}</button>}</div>
       @if (result.tokens.length === 0) { <p>No token probabilities were returned.</p> }
     } @else {
       <p class="empty">{{ loading ? 'Waiting for the model…' : 'Generate a response to inspect its tokens.' }}</p>

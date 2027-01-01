@@ -1,7 +1,8 @@
 # AgainstAllTokens
 
-A localhost learning tool for exploring generated token log probabilities from
-a separately running `llama.cpp` server. Output is colored by probability;
+A localhost token-probability visualizer using .NET Aspire, an ASP.NET Core
+Minimal API, Angular, and a separately running `llama.cpp` server.
+Output is colored by probability;
 hover, focus, or click a token to inspect its alternatives. Probabilities reflect
 the server's sampling settings and are not guarantees of correctness.
 
@@ -13,57 +14,69 @@ the server's sampling settings and are not guarantees of correctness.
   local development certificate setup.
 - Node.js compatible with Angular 22 and npm (see Angular's
   [version compatibility](https://angular.dev/reference/versions)).
-- A CUDA-enabled `llama-server.exe` on `PATH`, NVIDIA drivers compatible with
-  that build, and a local GGUF model with a suitable chat template.
+- A CUDA-enabled `llama-server.exe`, NVIDIA drivers compatible with that build,
+  and a local GGUF model with a suitable chat template. Put the executable on
+  `PATH` or supply its path using `-ServerExe`.
 
 The server version and model must support OpenAI-compatible chat completions
 with `logprobs` and `top_logprobs`. AgainstAllTokens reports an upstream error
 if the expected token data is missing; not every model or server supports it.
 Consult the llama.cpp server documentation for supported options.
 
-## Run locally
+## Hardware profiles
 
-1. In PowerShell, start a CUDA build of llama-server in a separate terminal:
+- **RTX 4080 (16 GB VRAM, no NPU):** Start with a 7B–14B quantized GGUF
+  (`Q4_K_M` or `Q5_K_M`), `-ngl 99`, and `-c 8192`.
+- **RTX 5080 + NPU:** Use the same CUDA-accelerated server and `-ngl 99`.
+  An NPU is not required for llama-server or logprobs on either machine.
+
+The script defaults correspond to `-ngl 99 -c 8192`. Actual GPU offload and
+fit depend on the CUDA build, model, quantization, context, and available VRAM;
+reduce GPU layers or context size, or choose a smaller model if allocation
+fails. The script does not guarantee GPU acceleration.
+
+## Quick start
+
+From the repository root in PowerShell:
+
+1. Start a CUDA build of llama-server in a separate terminal. Replace the
+   placeholder with your local model path:
 
    ```powershell
-   .\scripts\start-llama-server.ps1 -ModelPath "C:\path\to\model.gguf"
+   .\scripts\start-llama-server.ps1 -ModelPath "<path-to-model.gguf>"
    ```
 
-   Optional parameters are `-Port 8080`, `-ContextSize 8192`, and
-   `-GpuLayers 99`. The server binds to loopback. `99` requests offload of up to
-   99 layers; available VRAM, model size, quantization, and context size determine
-   whether it fits. On an RTX 4080 (16 GB) or RTX 5080, reduce GPU layers or
-   context size, or use a smaller quantized model if allocation fails. A CUDA
-   build and compatible drivers are required; the script cannot guarantee GPU
-   acceleration or that a particular model fits either card.
+   The script binds to `127.0.0.1` and accepts `-Port`, `-ContextSize`,
+   `-GpuLayers`, and `-ServerExe` overrides.
 
-2. Install frontend dependencies:
+2. In another terminal, install frontend dependencies once, then start Aspire:
 
    ```powershell
    npm --prefix .\against-all-tokens-ui ci
+   dotnet run --project .\AgainstAllTokens.AppHost
    ```
 
-3. Run Aspire:
+   Alternatively, open `AgainstAllTokens.sln` in Visual Studio and start
+   `AgainstAllTokens.AppHost`.
 
-   ```powershell
-   aspire run --apphost .\AgainstAllTokens.AppHost\AgainstAllTokens.AppHost.csproj
-   ```
+3. Open the Aspire dashboard URL printed in the terminal, then its frontend
+   endpoint. Verify the Angular health indicator turns green and test a prompt.
+   The Angular dev server proxies `/api` requests to the API on the same origin.
 
-   Open the Aspire dashboard URL printed in the terminal, then open the frontend
-   endpoint shown there. Aspire starts the API and frontend; the Angular dev
-   server proxies `/api` requests to the API on the same origin.
+### Override the server URL
 
-The default server URL is `http://127.0.0.1:8080`. To use another address,
-set `LlamaServer__BaseUrl` in the AppHost environment before starting it:
+The default `LlamaServer:BaseUrl` is `http://127.0.0.1:8080`. For another
+port, start the script with the matching `-Port` and set the environment
+variable in the AppHost terminal before starting it:
 
 ```powershell
 $env:LlamaServer__BaseUrl = "http://127.0.0.1:8081"
-aspire run --apphost .\AgainstAllTokens.AppHost\AgainstAllTokens.AppHost.csproj
+dotnet run --project .\AgainstAllTokens.AppHost
 ```
 
 The application has no authentication and is intended for trusted local use.
-Do not expose its services to untrusted networks or commit private prompts,
-model output, or credentials.
+Do not expose its services to untrusted networks or commit models, private
+prompts, model output, or credentials.
 
 ## Project layout
 
