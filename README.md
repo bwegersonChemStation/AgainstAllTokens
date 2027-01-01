@@ -17,9 +17,9 @@ be the most probable one. Probabilities are not guarantees of correctness.
   local development certificate setup.
 - Node.js compatible with Angular 22 and npm (see Angular's
   [version compatibility](https://angular.dev/reference/versions)).
-- A CUDA-enabled `llama-server.exe`, NVIDIA drivers compatible with that build,
-  and a local GGUF model with a suitable chat template. Put the executable on
-  `PATH` or supply its path using `-ServerExe`.
+- `llama-server.exe` from llama.cpp, and current drivers for your graphics card.
+  See [Install llama-server](#install-llama-server).
+- A local GGUF model with a suitable chat template.
 
 The server version and model must support OpenAI-compatible chat completions
 with `logprobs` and `top_logprobs`. AgainstAllTokens reports an upstream error
@@ -30,20 +30,46 @@ Consult the llama.cpp server documentation for supported options.
 
 - **RTX 4080 (16 GB VRAM, no NPU):** Start with a 7B–14B quantized GGUF
   (`Q4_K_M` or `Q5_K_M`), `-ngl 99`, and `-c 8192`.
-- **RTX 5080 + NPU:** Use the same CUDA-accelerated server and `-ngl 99`.
-  An NPU is not required for llama-server or logprobs on either machine.
+- **RTX 5080 + NPU:** Use the graphics card for everyday work, with the same
+  settings. Qwen2.5-7B-Instruct (`Q4_K_M`) has run on this card with the winget
+  build. The NPU is optional and suits small models; see
+  [Run on an Intel NPU](#run-on-an-intel-npu-optional).
 
 The script defaults correspond to `-ngl 99 -c 8192`. Actual GPU offload and
-fit depend on the CUDA build, model, quantization, context, and available VRAM;
-reduce GPU layers or context size, or choose a smaller model if allocation
+fit depend on the llama.cpp build, model, quantization, context, and available
+VRAM; reduce GPU layers or context size, or choose a smaller model if allocation
 fails. The script does not guarantee GPU acceleration.
+
+## Install llama-server
+
+The simplest option is winget:
+
+```powershell
+winget install llama.cpp
+```
+
+This installs the Vulkan build, which runs on NVIDIA cards without CUDA. Open a
+new terminal afterward so that `llama-server` is found.
+
+If the computer also has integrated graphics, list the devices and choose the
+graphics card by name. `Vulkan0` is an example; use the name shown on your
+computer. The setting lasts until you close the terminal.
+
+```powershell
+llama-server --list-devices
+$env:LLAMA_ARG_DEVICE = "Vulkan0"
+```
+
+You can use another build instead, such as a CUDA one from the
+[llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases). Put it on
+`PATH` or pass its path to the launch script with `-ServerExe`.
 
 ## Quick start
 
 From the repository root in PowerShell:
 
-1. Start a CUDA build of llama-server in a separate terminal. Replace the
-   placeholder with your local model path:
+1. Start llama-server in a separate terminal. Replace the placeholder with your
+   local model path:
 
    ```powershell
    .\scripts\start-llama-server.ps1 -ModelPath "<path-to-model.gguf>"
@@ -89,6 +115,40 @@ dotnet run --project .\AgainstAllTokens.AppHost
 Use a full address including `http://`. A trailing `/v1` is accepted and ignored.
 The API stops at startup with an explanation if the address is invalid. The
 AppHost does not read .NET user secrets, so use the environment variable.
+
+### Run on an Intel NPU (optional)
+
+An NPU leaves the graphics card free, but it suits small models. The winget build
+cannot use it. Download the Windows OpenVINO build, whose file name contains
+`win-openvino`, from the
+[llama.cpp releases](https://github.com/ggml-org/llama.cpp/releases) and extract
+it. Install the current Intel NPU driver separately.
+
+In a new terminal, from the repository root:
+
+```powershell
+$exe = "<path-to-openvino-build>\llama-server.exe"
+$env:GGML_OPENVINO_DEVICE = "NPU"
+$env:GGML_OPENVINO_NPU_CONFIG = "NPU_COMPILER_TYPE=PLUGIN"
+& $exe --list-devices
+.\scripts\start-llama-server.ps1 -ModelPath "<path-to-model.gguf>" -ServerExe $exe -ContextSize 1024
+```
+
+The device list should mark the NPU as `(selected)`. The first start can take
+longer while the model is compiled for the NPU.
+
+- If you see `Option 'NPU_COMPILER_DYNAMIC_QUANTIZATION' is not supported`, check
+  that `GGML_OPENVINO_NPU_CONFIG` is set as shown. The server may still say that
+  it is listening after this error, but the model has failed to run.
+- Warnings that Flash Attention is not supported did not prevent it from working.
+
+This setup ran Llama-3.2-1B-Instruct (`Q4_K_M`) on a Core Ultra 9 275HX, with
+token colors, probabilities, and alternatives all shown. llama.cpp has not
+validated that processor's NPU, so results on similar hardware may vary.
+See the [llama.cpp OpenVINO guide](https://github.com/ggml-org/llama.cpp/blob/master/docs/backend/OPENVINO.md)
+for supported hardware, models, and settings.
+
+## Security
 
 The application has no authentication and is intended for trusted local use.
 Do not expose its services to untrusted networks or commit models, private
