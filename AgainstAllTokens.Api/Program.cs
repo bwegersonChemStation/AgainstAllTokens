@@ -3,12 +3,16 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.HostFiltering;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 // Development otherwise turns unreadable request bodies into HTTP 500.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+// A website can point its own name at this computer, and the browser would then let it call the API.
+builder.Services.Configure<HostFilteringOptions>(options =>
+    options.AllowedHosts = ["localhost", "*.localhost", "127.0.0.1", "[::1]"]);
 var llamaServerBaseUrl = LlamaServerAddress.Normalize(builder.Configuration["LlamaServer:BaseUrl"] ?? LlamaServerAddress.Default);
 builder.Services.AddHttpClient("llama", client =>
 {
@@ -130,7 +134,7 @@ static async Task<string?> ReadUpstreamErrorAsync(HttpResponseMessage response, 
     }
 }
 
-static OutputToken[] ToOutputTokens(LlamaToken?[] tokens, string? reasoning, string answer)
+static OutputToken[] ToOutputTokens(LlamaToken?[] tokens, string? reasoningText, string answer)
 {
     // One decoder spans all tokens, so a character split across tokens appears on the token that completes it.
     var decoder = Encoding.UTF8.GetDecoder();
@@ -145,13 +149,17 @@ static OutputToken[] ToOutputTokens(LlamaToken?[] tokens, string? reasoning, str
         return new string(chars, 0, decoder.GetChars(bytes, chars, flush: false));
     }).ToArray();
 
-    var answerStart = FindAnswerStart(string.Concat(texts), reasoning, answer);
+    var generated = string.Concat(texts);
+    var answerStart = FindAnswerStart(generated, reasoningText, answer);
     var position = 0;
     return tokens.Select((token, index) =>
     {
         position += texts[index].Length;
+        // A token without text can hold the first bytes of the answer's first character, so it belongs with the next text.
+        var reasoning = position < answerStart || (position == answerStart &&
+            (texts[index].Length > 0 || answerStart == generated.Length));
         return new OutputToken(texts[index], token!.Logprob!.Value, Math.Exp(token.Logprob.Value),
-            PartialBytes(token.Bytes, texts[index]), position <= answerStart,
+            PartialBytes(token.Bytes, texts[index]), reasoning,
             token.TopLogprobs!.Select(alt =>
             {
                 var text = AlternativeText(alt!);

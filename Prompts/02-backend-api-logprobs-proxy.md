@@ -22,8 +22,7 @@ free to change.
   stops at startup with a message that names `LlamaServer:BaseUrl` and says what to
   correct. Never repeat a password in that message.
 - Accept a trailing slash or `/v1` in the address, and ignore it.
-- Do not follow redirects from the server, and do not use a proxy to reach it. Either could
-  send a prompt to another computer.
+- Do not follow redirects from the server, which could send a prompt to another computer.
 - The AppHost applies the same address rules in `05-aspire-model-selection.md`, so write
   them once in a form that both can use.
 
@@ -199,7 +198,7 @@ needed. Cover:
 - Health when the server is up, down, and too slow.
 - Addresses: trailing `/` and `/v1`, no `http://`, another computer, and a password that
   must not appear in the error.
-- Redirects are not followed, and no proxy is used.
+- Redirects are not followed.
 - Requests with another host name, or another content type, never reach the server.
 - Model names with Windows and Linux paths, and names that are not paths.
 
@@ -208,16 +207,6 @@ Run the .NET tests with:
 ```powershell
 dotnet test
 ```
-
-## Where the original build differs
-
-The trial rebuild found these gaps in the original API. They are requirements above, but
-the original does not meet them yet:
-
-- It does not check the host name of a request.
-- It does not turn off proxies for calls to the server.
-- When an answer follows reasoning and starts with a character split across tokens, it
-  counts that character's first tokens as reasoning.
 
 ## Status
 

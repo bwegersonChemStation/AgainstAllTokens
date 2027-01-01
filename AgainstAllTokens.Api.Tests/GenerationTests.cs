@@ -284,6 +284,49 @@ public class GenerationTests
         Assert.Equal(expected, result.RootElement.GetProperty("tokens").EnumerateArray().Select(token => token.GetProperty("reasoning").GetBoolean()));
     }
 
+    [Fact]
+    public async Task Answer_that_starts_with_a_split_character_is_not_reasoning()
+    {
+        using var factory = CreateFactory(_ => Task.FromResult(JsonResponse("""
+            {"model":"test","choices":[{"finish_reason":"stop","message":{"content":"\uD83E\uDD99!","reasoning_content":"ab"},"logprobs":{"content":[
+            {"token":"a","bytes":[97],"logprob":-0.5,"top_logprobs":[]},
+            {"token":"b","bytes":[98],"logprob":-0.5,"top_logprobs":[]},
+            {"token":"","bytes":[240,159],"logprob":-0.5,"top_logprobs":[]},
+            {"token":"\uFFFD","bytes":[166],"logprob":-0.5,"top_logprobs":[]},
+            {"token":"\uFFFD","bytes":[153],"logprob":-0.5,"top_logprobs":[]},
+            {"token":"!","bytes":[33],"logprob":-0.5,"top_logprobs":[]}]}}]}
+            """)));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        using var result = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.Equal([true, true, false, false, false, false],
+            result.RootElement.GetProperty("tokens").EnumerateArray().Select(token => token.GetProperty("reasoning").GetBoolean()));
+    }
+
+    [Theory]
+    [InlineData("localhost:5000", true)]
+    [InlineData("api.localhost:5000", true)]
+    [InlineData("127.0.0.1:5000", true)]
+    [InlineData("[::1]:5000", true)]
+    [InlineData("evil.example:5000", false)]
+    [InlineData("localhost.evil.example", false)]
+    [InlineData("192.168.1.20:5000", false)]
+    public async Task Only_requests_addressed_to_this_computer_are_answered(string host, bool accepted)
+    {
+        var called = false;
+        using var factory = CreateFactory(_ =>
+        {
+            called = true;
+            return Task.FromResult(JsonResponse(ValidCompletion));
+        });
+        using var client = factory.CreateClient();
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/generate") { Content = JsonContent.Create(Request) };
+        request.Headers.Host = host;
+        using var response = await client.SendAsync(request);
+        Assert.Equal(accepted ? HttpStatusCode.OK : HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(accepted, called);
+    }
+
     [Theory]
     [InlineData("http://127.0.0.1:9000")]
     [InlineData("http://127.0.0.1:9000/")]
