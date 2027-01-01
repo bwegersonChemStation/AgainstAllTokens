@@ -11,4 +11,8 @@
     <PackageReference Include="Aspire.Hosting.JavaScript" Version="17.0.2" />
     <PackageReference Include="YamlDotNet" Version="18.1.2" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../AgainstAllTokens.Api/LlamaServerAddress.cs" Link="LlamaServerAddress.cs" />
+    <InternalsVisibleTo Include="AgainstAllTokens.AppHost.Tests" />
+  </ItemGroup>
 </Project>

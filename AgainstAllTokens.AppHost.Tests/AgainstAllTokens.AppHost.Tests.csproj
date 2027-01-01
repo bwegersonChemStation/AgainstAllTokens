@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.Testing" Version="17.0.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AgainstAllTokens.AppHost/AgainstAllTokens.AppHost.csproj" />
+    <!-- Started as a separate program, so it is built but not referenced. -->
+    <ProjectReference Include="../AgainstAllTokens.FakeLlamaServer/AgainstAllTokens.FakeLlamaServer.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="FakeLlamaServerDirectory" Value="$(MSBuildThisFileDirectory)../AgainstAllTokens.FakeLlamaServer/bin/$(Configuration)/$(TargetFramework)" />
+  </ItemGroup>
+</Project>

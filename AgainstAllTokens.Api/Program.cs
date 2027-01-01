@@ -9,12 +9,14 @@ builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 // Development otherwise turns unreadable request bodies into HTTP 500.
 builder.Services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
-var llamaServerBaseUrl = NormalizeBaseUrl(builder.Configuration["LlamaServer:BaseUrl"] ?? "http://127.0.0.1:8080");
+var llamaServerBaseUrl = LlamaServerAddress.Normalize(builder.Configuration["LlamaServer:BaseUrl"] ?? LlamaServerAddress.Default);
 builder.Services.AddHttpClient("llama", client =>
 {
     client.BaseAddress = new Uri(llamaServerBaseUrl + "/");
     client.Timeout = TimeSpan.FromMinutes(10);
-});
+})
+// A redirect could send the prompt to another computer.
+.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
@@ -105,16 +107,6 @@ app.Run();
 // Linux. Other names, such as "organization/model", are kept whole.
 static string ModelName(string model) =>
     model.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) ? model[(model.LastIndexOfAny(['/', '\\']) + 1)..] : model;
-
-static string NormalizeBaseUrl(string value)
-{
-    var url = value.Trim().TrimEnd('/');
-    if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
-        throw new InvalidOperationException(
-            $"LlamaServer:BaseUrl is '{value}', which is not a valid URL. Use a full address such as http://127.0.0.1:8080.");
-    // Endpoint paths already include /v1, so accept OpenAI-style base URLs too.
-    return url.EndsWith("/v1", StringComparison.OrdinalIgnoreCase) ? url[..^3].TrimEnd('/') : url;
-}
 
 static async Task<string?> ReadUpstreamErrorAsync(HttpResponseMessage response, CancellationToken cancellationToken)
 {

@@ -1,6 +1,6 @@
 Help me plan changes to AgainstAllTokens, an application for reviewing LLM log
-probabilities. Read README.md and Prompts/v1-implementation.md for the existing
-architecture and scope; do not assume future providers or features are selected.
+probabilities. Read README.md, Prompts/v1-implementation.md, and
+Prompts/05-aspire-model-selection.md for the existing architecture and scope; do not assume future providers or features are selected.
 
 First, grill me with focused questions about the intended users and workflows,
 the models or providers to support, available token log probabilities, desired

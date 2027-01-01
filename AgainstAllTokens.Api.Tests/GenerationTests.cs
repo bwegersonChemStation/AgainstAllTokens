@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -304,11 +306,40 @@ public class GenerationTests
     [InlineData("127.0.0.1:9000")]
     [InlineData("localhost:9000")]
     [InlineData("")]
+    [InlineData("http://192.168.1.20:8080")]
+    [InlineData("https://llama.example.com")]
     public void Invalid_base_url_stops_startup_with_a_clear_message(string baseUrl)
     {
         using var factory = CreateFactoryWithRealClient(baseUrl, _ => throw new InvalidOperationException("Unexpected call"));
         var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient());
         Assert.Contains("LlamaServer:BaseUrl", error.ToString());
+    }
+
+    [Fact]
+    public void Base_url_with_a_password_is_rejected_without_repeating_it()
+    {
+        using var factory = CreateFactoryWithRealClient("http://user:hunter2@127.0.0.1:8080", _ => throw new InvalidOperationException("Unexpected call"));
+        var error = Assert.ThrowsAny<Exception>(() => factory.CreateClient()).ToString();
+        Assert.Contains("must not contain a user name or password", error);
+        Assert.DoesNotContain("hunter2", error);
+    }
+
+    [Fact]
+    public async Task Redirects_are_not_followed()
+    {
+        var followed = false;
+        await using var server = WebApplication.CreateSlimBuilder().Build();
+        server.Urls.Add("http://127.0.0.1:0");
+        server.MapPost("/v1/chat/completions", () => Results.Redirect("/elsewhere", permanent: false, preserveMethod: true));
+        server.MapPost("/elsewhere", () => { followed = true; return Results.Text(ValidCompletion, "application/json"); });
+        await server.StartAsync();
+
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseSetting("LlamaServer:BaseUrl", server.Urls.Single()));
+        using var client = factory.CreateClient();
+        using var response = await client.PostAsJsonAsync("/api/generate", Request);
+        Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
+        Assert.False(followed);
     }
 
     [Theory]
