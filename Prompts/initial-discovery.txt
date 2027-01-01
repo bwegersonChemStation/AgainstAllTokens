@@ -1,0 +1,12 @@
+Help me plan AgainstAllTokens, an application for reviewing LLM log
+probabilities, including those from local models. The project is at the planning
+stage; no stack, model provider, or feature set has been selected.
+
+First, grill me with focused questions about the intended users and workflows,
+the models or providers to support, available token log probabilities, desired
+visualizations and comparisons, privacy and storage, target platforms, and
+technology preferences. Ask follow-up questions where my answers are unclear.
+
+Suggest useful options and tradeoffs, but distinguish my decisions from your
+assumptions. Once the requirements are clear, summarize the agreed scope,
+remaining open questions, and proposed next steps before writing code.
